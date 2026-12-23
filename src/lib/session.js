@@ -2,7 +2,7 @@ import { createAccountStore } from "../store/useStore.js";
 
 // Attach exactly one listener after Supabase has finished processing any OAuth callback.
 // All network work is outside the auth callback. Each identity gets a new store.
-export function watchSession(client, publish, storage) {
+export function watchSession(client, publish, storage, events = globalThis.window) {
   const lockKey = "astral-sign-out-pending";
   function pendingLogout(value) {
     try {
@@ -18,8 +18,8 @@ export function watchSession(client, publish, storage) {
 
   let current, subscription, loadTimer;
   let closed = false;
-  let signingOut = false;
-  let logoutFailed = false;
+  let signOutAttempt = null;
+  let lockedId = null;
   const timeout = setTimeout(() => {
     if (!closed) publish({ status: "unavailable" });
   }, 20000);
@@ -30,21 +30,39 @@ export function watchSession(client, publish, storage) {
     current = null;
   }
 
+  // Supabase broadcasts SIGNED_OUT only when sign-out succeeds. Other tabs
+  // must stop showing this account's data even while the request is pending.
+  function onStorage(event) {
+    if (closed || event.key !== lockKey || !current || event.newValue !== current.id) return;
+    if (pendingLogout() !== current.id) return;
+    lockedId = current.id;
+    forget();
+    publish({ status: "logoutPending" });
+  }
+
   function onAuth(event, session) {
-    if (closed || ((signingOut || logoutFailed) && event !== "SIGNED_OUT")) return;
+    if (closed) return;
     clearTimeout(timeout);
     const user = session?.user;
     if (event === "SIGNED_OUT" || !user?.id) {
+      const previousId = lockedId ?? current?.id;
       forget();
-      signingOut = false;
-      logoutFailed = false;
-      pendingLogout(null);
+      signOutAttempt = null;
+      lockedId = null;
+      if (previousId && pendingLogout() === previousId) pendingLogout(null);
       publish({ status: "anonymous" });
       return;
     }
+    if (lockedId === user.id) return;
+    if (lockedId) {
+      // A different account signed in. Ignore the old sign-out's eventual result.
+      signOutAttempt = null;
+      if (pendingLogout() === lockedId) pendingLogout(null);
+      lockedId = null;
+    }
     if (pendingLogout() === user.id) {
       forget();
-      logoutFailed = true;
+      lockedId = user.id;
       publish({ status: "logoutError" });
       return;
     }
@@ -72,30 +90,33 @@ export function watchSession(client, publish, storage) {
       if (!closed) publish({ status: "unavailable" });
     }
   }
+  events?.addEventListener("storage", onStorage);
   start();
 
   return {
     async signOut() {
-      if (closed || signingOut) return;
-      signingOut = true;
-      pendingLogout(current?.id);
+      if (closed || signOutAttempt || (!current && !lockedId)) return;
+      const attempt = Symbol();
+      signOutAttempt = attempt;
+      lockedId = current?.id ?? lockedId;
       forget();
+      pendingLogout(lockedId);
       publish({ status: "signingOut" });
       try {
         const { error } = await client.auth.signOut({ scope: "local" });
         if (error) throw error;
-        if (signingOut) onAuth("SIGNED_OUT", null);
+        if (signOutAttempt === attempt) onAuth("SIGNED_OUT", null);
       } catch {
-        if (closed || !signingOut) return;
+        if (closed || signOutAttempt !== attempt) return;
         // Keep private data hidden even if the server could not revoke the session.
-        logoutFailed = true;
+        signOutAttempt = null;
         publish({ status: "logoutError" });
-        signingOut = false;
       }
     },
     close() {
       closed = true;
       clearTimeout(timeout);
+      events?.removeEventListener("storage", onStorage);
       subscription?.unsubscribe();
       forget();
     },

@@ -1,6 +1,6 @@
 # Phase 1 · Account isolation and task persistence
 
-**24 December 2026 · Local checks passed. Live account testing pending.**
+**24 December 2026 · Local checks passed. One live sign-in reported. Hosted task persistence and account isolation pending.**
 
 The branch starts from main at 382095f. The desktop dashboard now uses one Zustand store per authenticated session. Tasks are held in memory and persisted in PostgreSQL. Settings and wallpaper are scoped by account on the current device. The previous shared task caches stay untouched, with no automatic recovery. User identity and browser-local sign-out are available in Settings.
 
@@ -15,10 +15,18 @@ The branch starts from main at 382095f. The desktop dashboard now uses one Zusta
 ## Test record
 
 - The local Vite preview and existing Vercel homepage both returned HTTP 200. Supabase Auth health returned 200. Google and GitHub sign-in requests returned 302 redirects with the expected Supabase callback. These checks stopped before provider sign-in. The Vercel site still serves the previous version.
-- All ten tests, lint and the production build passed. Vite flagged the 612.59 kB JavaScript bundle, and Browserslist reported outdated data.
-- The repeatable checks are `npm test`, `npm run lint` and `npm run build`. Ten tests cover account changes, session cleanup, OAuth errors, logout failures, cache isolation, pagination, CRUD, failed writes, concurrent operations and scoped bulk deletion.
+- All thirteen tests, lint and the production build passed. Vite flagged the 613 kB JavaScript bundle, and Browserslist reported outdated data.
+- The repeatable checks are `npm test`, `npm run lint` and `npm run build`. Thirteen tests cover account changes, session cleanup, OAuth errors, logout failures, cache isolation, pagination, CRUD, failed writes, concurrent operations and scoped bulk deletion.
 - In a separate disposable PostgreSQL test, the migration ran twice. RLS stayed enabled, anonymous reads and writes were denied, authenticated TRUNCATE privileges were absent, both fixture users could manage their own rows and neither could change the other's data or transfer ownership.
 - A separate React integration run used the production-mode bundle in jsdom with synthetic auth callbacks, the installed Supabase SDK and a loopback API backed by that database. A → B → A, refresh, preference isolation, task creation, tags, time, completion, scoped clear, deletion, failed insert recovery and local logout were exercised. No real provider consent, visual browser rendering, production data or production trigger was involved.
+
+## Follow-up on multi-tab sign-out
+
+The owner confirmed sign-in with one account on localhost. GitHub reported a successful Vercel check for `36552ff`. The local preview, production homepage, Supabase Auth health and both provider redirects were rechecked. These checks do not establish that the preview accepts sign-in or that live tasks persist.
+
+A local simulation reproduced a second tab showing private missions after the server rejected sign-out. Tabs now listen for the pending sign-out entry in shared browser storage, clear the matching store and show a retry option. A pending sign-out in one account does not block a new account. This depends on storage being available across tabs on the same origin. A failed logout still requires a successful retry to end the session.
+
+The four-tab simulation passed after the fix, including a rejected sign-out and retry. A separate run delayed an A task response until after B signed in. B's dashboard remained isolated. Both used jsdom, synthetic identities and a disposable database. Actual desktop tabs and hosted accounts still need verification.
 
 ## Before release
 

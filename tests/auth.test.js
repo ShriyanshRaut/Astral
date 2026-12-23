@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { setImmediate as tick } from "node:timers/promises";
 import { watchSession } from "../src/lib/session.js";
 
-function fixture(error = null, storage) {
+function fixture(error = null, storage, events) {
   let notify, state, unsubscribed = false;
   const client = { auth: {
     initialize: async () => ({ error }),
@@ -13,7 +13,7 @@ function fixture(error = null, storage) {
     },
     signOut: async () => ({ error: null }),
   } };
-  const watcher = watchSession(client, s => { state = s; }, storage);
+  const watcher = watchSession(client, s => { state = s; }, storage, events);
   return { watcher, client, state: () => state, closed: () => unsubscribed,
     emit: (event, id) => notify(event, id ? {user:{id}} : null) };
 }
@@ -81,4 +81,76 @@ test("a pending local sign-out survives reloading the same account", async () =>
   assert.equal(second.state().status, "anonymous");
   assert.equal(map.size, 0);
   second.watcher.close();
+});
+
+function sharedBrowser() {
+  const events = new EventTarget();
+  const data = new Map();
+  const storage = {
+    getItem: key => data.get(key) ?? null,
+    setItem(key, value) {
+      data.set(key, value);
+      events.dispatchEvent(Object.assign(new Event("storage"), { key, newValue: value }));
+    },
+    removeItem: key => data.delete(key),
+  };
+  return { storage, openTab: () => fixture(null, storage, events) };
+}
+
+test("sign-out immediately hides missions in another tab, including on failure and retry", async () => {
+  const browser = sharedBrowser();
+  const a = fixture(null, browser.storage);
+  const other = browser.openTab();
+  await tick();
+  a.emit("INITIAL_SESSION", "A");
+  other.emit("INITIAL_SESSION", "A");
+  const oldStore = other.state().store;
+  oldStore.setState({ tasks: [{ text: "Private" }], loaded: true });
+  let finish;
+  a.client.auth.signOut = () => new Promise(resolve => { finish = resolve; });
+  const pending = a.watcher.signOut();
+  assert.deepEqual(oldStore.getState().tasks, []);
+  assert.equal(other.state().status, "logoutPending");
+  finish({ error: new Error("network failure") });
+  await pending;
+  other.emit("TOKEN_REFRESHED", "A");
+  assert.equal(other.state().status, "logoutPending");
+  await other.watcher.signOut();
+  a.emit("SIGNED_OUT");
+  assert.equal(a.state().status, "anonymous");
+  assert.equal(other.state().status, "anonymous");
+  a.watcher.close();
+  other.watcher.close();
+});
+
+test("a pending logout only locks its own account and a closed tab ignores storage events", async () => {
+  const { storage, openTab } = sharedBrowser();
+  const f = openTab();
+  await tick();
+  f.emit("INITIAL_SESSION", "B");
+  storage.setItem("astral-sign-out-pending", "A");
+  assert.equal(f.state().status, "ready");
+  f.emit("SIGNED_IN", "A");
+  assert.equal(f.state().status, "logoutError");
+  f.emit("SIGNED_IN", "B");
+  assert.equal(f.state().status, "ready");
+  assert.equal(f.state().user.id, "B");
+  f.watcher.close();
+  storage.setItem("astral-sign-out-pending", "B");
+  assert.equal(f.state().status, "ready");
+});
+
+test("a late sign-out response cannot replace a newer account's session", async () => {
+  const f = fixture();
+  await tick();
+  f.emit("INITIAL_SESSION", "A");
+  let finish;
+  f.client.auth.signOut = () => new Promise(resolve => { finish = resolve; });
+  const pending = f.watcher.signOut();
+  f.emit("SIGNED_IN", "B");
+  finish({ error: null });
+  await pending;
+  assert.equal(f.state().status, "ready");
+  assert.equal(f.state().user.id, "B");
+  f.watcher.close();
 });

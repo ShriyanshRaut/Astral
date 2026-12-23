@@ -47,6 +47,7 @@ export default function Root() {
     case "callbackError": return <AuthModal initialError="Sign-in could not be completed. Please try again." />;
     case "unavailable": return <Gate retry={() => window.location.reload()}>Unable to restore your session.</Gate>;
     case "signingOut": return <Gate>Signing out…</Gate>;
+    case "logoutPending": return <Gate retry={signOut}>Sign-out started in another tab. Retry here if it doesn't finish.</Gate>
     case "logoutError": return <Gate retry={signOut}>Sign-out failed. Reconnect and retry before leaving this computer.</Gate>;
     case "ready": return <Dashboard key={session.user.id} store={session.store} user={session.user} signOut={signOut} />;
     default: return <Gate>Checking your session…</Gate>;
