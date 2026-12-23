@@ -22,7 +22,7 @@ function fromRow(row, owner) {
   if (!row?.id || row.user_id !== owner) throw new Error("Unexpected task owner");
   return {
     id: row.id, text: row.text, completed: !!row.completed, date: row.date,
-    priority: row.priority ?? "medium", tags: row.tags ?? [], dueTime: row.due_time ?? "",
+    priority: row.priority ?? "medium", tags: row.tags?.filter(tag => typeof tag === "string") ?? [], dueTime: row.due_time ?? "",
     updatedAt: row.updated_at,
   };
 }
@@ -44,7 +44,9 @@ async function loadTasks(client, owner, signal) {
       .eq("user_id", owner).order("created_at", { ascending: false })
       .order("id").range(start, start + PAGE_SIZE - 1).abortSignal(signal);
     const rows = checked(response);
-    count = response.count ?? start + rows.length;
+    const total = response.count ?? start + rows.length;
+    if (count !== undefined && count !== total) throw new TaskConflict();
+    count = total;
     if (!rows.length && start < count) throw new Error("Incomplete task response");
     tasks.push(...rows.map(row => fromRow(row, owner)));
   } while (tasks.length < count);
@@ -62,6 +64,10 @@ export function createAccountStore(client, owner, storage) {
   const browserStorage = () => storage ?? globalThis.window?.localStorage;
 
   return createStore(persist((set, get) => {
+    // Only the current in-memory draft can reuse an unconfirmed insert ID.
+    // A read can reach Postgres before a timed-out write finishes committing.
+    let retryInsert = null;
+
     // Serialize reads and writes. Keep the last confirmed snapshot until the server acknowledges.
     async function run(operation, { load = false, pendingId = null } = {}) {
       const state = get();
@@ -117,18 +123,35 @@ export function createAccountStore(client, owner, storage) {
       setTheme: theme => set({ theme }),
       dispose() {
         lifetime.abort();
+        retryInsert = null;
         set({ tasks: [], loaded: false, busy: false, refreshing: false, syncStatus: "local", error: null, pendingId: null });
       },
-      fetchCloudTasks: () => run((_, signal) => loadTasks(client, owner, signal), { load: true }),
+      fetchCloudTasks: () => run(async (_, signal) => {
+        const tasks = await loadTasks(client, owner, signal);
+        if (retryInsert && get().pendingId === retryInsert.id && tasks.some(t => t.id === retryInsert.id)) {
+          retryInsert = null;
+        }
+        return tasks;
+      }, { load: true }),
       addTask(input) {
-        const id = crypto.randomUUID();
+        const values = {
+          user_id: owner, text: input.text, date: input.date, completed: false,
+          priority: input.priority, tags: input.tags, due_time: input.dueTime || null,
+        };
+        const draft = JSON.stringify(values);
+        const id = retryInsert?.draft === draft ? retryInsert.id : crypto.randomUUID();
         return run(async (tasks, signal) => {
-          const row = checked(await client.from("tasks").insert({
-            id, user_id: owner, text: input.text, date: input.date, completed: false,
-            priority: input.priority, tags: input.tags, due_time: input.dueTime || null,
-          }).select(COLUMNS).abortSignal(signal).single());
+          if (tasks.some(task => task.id === id)) {
+            retryInsert = null;
+            return tasks;
+          }
+          retryInsert = { id, draft };
+          const row = checked(await client.from("tasks").insert({ id, ...values })
+            .select(COLUMNS).abortSignal(signal).single());
           if (row.id !== id) throw new Error("Unexpected insert");
-          return [fromRow(row, owner), ...tasks];
+          const saved = fromRow(row, owner);
+          retryInsert = null;
+          return [saved, ...tasks];
         }, { pendingId: id });
       },
       toggleTask: id => run(async (tasks, signal) => {

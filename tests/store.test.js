@@ -170,3 +170,66 @@ test("an uncertain insert can be reconciled by its UUID without sending it twice
   assert.equal(state().pendingId, null);
   assert.deepEqual(calls.map(c => c.method), ["GET", "POST", "GET"]);
 });
+
+test("retrying a delayed insert after an empty read reuses the original UUID", async () => {
+  const { make, responses, calls } = fixture();
+  const state = make();
+  const lost = () => Response.json({ message: "timeout" }, { status: 408 });
+  responses.push([], lost, [], ({ body }) => Response.json(body), ({ body }) => Response.json(body));
+  await state().fetchCloudTasks();
+  await state().addTask(task);
+  await state().fetchCloudTasks();
+  await state().addTask({ ...task });
+  assert.equal(calls[1].body.id, calls[3].body.id);
+  await state().addTask(task);
+  assert.notEqual(calls[3].body.id, calls[4].body.id);
+});
+
+test("changing a draft after a failed insert starts a new operation", async () => {
+  const { make, responses, calls } = fixture();
+  const state = make();
+  responses.push([], () => Response.json({}, { status: 400 }), [], ({body}) => Response.json(body));
+  await state().fetchCloudTasks();
+  await state().addTask(task);
+  await state().fetchCloudTasks();
+  await state().addTask({ ...task, dueTime: "11:30" });
+  assert.notEqual(calls[1].body.id, calls[3].body.id);
+});
+
+test("a shrinking result set mid-read keeps the last complete snapshot", async () => {
+  const { make, responses } = fixture();
+  const state = make();
+  const other = { ...task, id: crypto.randomUUID() };
+  responses.push([task],
+    () => Response.json([other], { headers: { "content-range": "0-0/2" } }),
+    () => Response.json([], { headers: { "content-range": "*/1" } }));
+  await state().fetchCloudTasks();
+  assert.equal(await state().fetchCloudTasks(), false);
+  assert.deepEqual(state().tasks.map(t => t.id), [task.id]);
+});
+
+test("nullable entries in a PostgreSQL text array cannot break mission search", async () => {
+  const { make, responses } = fixture();
+  const state = make();
+  responses.push([{...task, tags: [null, "Work", null]}]);
+  await state().fetchCloudTasks();
+  assert.deepEqual(state().tasks[0].tags, ["Work"]);
+});
+
+test("a late insert that appears on a second read is recognized without a second POST", async () => {
+  const { make, responses, calls } = fixture();
+  const state = make();
+  let stored;
+  responses.push([], ({ body }) => {
+    stored = body;
+    return Response.json({}, { status: 408 });
+  }, [], () => Response.json([stored]));
+  await state().fetchCloudTasks();
+  await state().addTask(task);
+  await state().fetchCloudTasks();
+  assert.equal(state().tasks.length, 0);
+  await state().fetchCloudTasks();
+  assert.equal(await state().addTask(task), true);
+  assert.equal(state().tasks.length, 1);
+  assert.deepEqual(calls.map(c => c.method), ["GET", "POST", "GET", "GET"]);
+});
