@@ -28,9 +28,9 @@ Designed to feel less like a todo app and more like a personalized mission-contr
 - 🎵 Ambient background soundtracks
 - 📊 Animated productivity metrics
 - 🌠 Floating particle atmosphere
-- 💾 Persistent local storage
+- 💾 Account-specific browser preferences and Supabase-backed missions
 - ✨ Framer Motion powered transitions
-- 📱 Responsive modern layout
+- 🖥️ Desktop browser layout
 
 ---
 
@@ -63,7 +63,9 @@ based on the uploaded image palette.
 | TailwindCSS | Styling |
 | Framer Motion | Motion & Layout Animations |
 | Lucide React | Icons |
-| LocalStorage API | Persistent State |
+| Zustand | Active account, missions and sync state |
+| Supabase | Google and GitHub OAuth, PostgreSQL and RLS |
+| LocalStorage API | Per-account settings and wallpaper |
 | Vercel | Deployment |
 
 ---
@@ -82,11 +84,16 @@ Move into the project:
 cd astral
 ```
 
-Install dependencies:
+Use Node.js 24 and npm. Install locked dependencies and create a local configuration if you do not already have one.
 
 ```bash
-npm install
+npm ci
+cp -n .env.example .env.local
 ```
+
+Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in the ignored file. Use only a public publishable or legacy anon key. Vite exposes these values to the browser. Keep privileged keys out of this project. Enable Google and GitHub in Supabase Auth and allow the app origins, including `http://localhost:5173` for local testing.
+
+The app expects an existing `public.tasks` table with UUID primary key `id`, a required UUID `user_id` referencing `auth.users(id)`, required `text`, boolean `completed`, text fields `date`, `priority` and `due_time`, text array `tags`, and timestamp fields `created_at` and `updated_at`. The project uses a trigger to maintain `updated_at`. The migration in `supabase/migrations/` hardens the existing table. Review grants and back up the project before applying it. It does not initialize a blank database.
 
 Start development server:
 
@@ -96,9 +103,19 @@ npm run dev
 
 ---
 
+## Account behavior
+
+Supabase restores the session. Missions load when the active identity changes and after a page refresh. The app confirms inserts, completion changes and deletes with the database. After an uncertain write, use **Reload missions** to reconcile the list before repeating an action. **Clear done** removes up to 100 currently visible completed missions for the selected day. Sign out from **Settings** to end the current browser session.
+
+The old `flashy-todo-v4` and `astral-store-v1` lists have no reliable account ownership. They remain untouched in their original browser and origin. No automatic import runs. Preserve those local records privately until their owner can review them.
+
+The desktop app has no background offline queue or live task subscription. Reload to see changes made on another computer. See [Phase 1 verification](PHASE1.md) for the rollout checklist.
+
 ## 🧪 Build For Production
 
 ```bash
+npm test
+npm run lint
 npm run build
 ```
 
@@ -160,14 +177,32 @@ Upload any wallpaper and Astral automatically:
 ```txt
 src/
  ├── App.jsx
- ├── index.css
+ ├── Root.jsx
  ├── main.jsx
- └── assets/
+ ├── index.css
+ ├── App.css
+ ├── assets/
+ ├── components/
+ │   ├── AuthModal.jsx
+ │   ├── UserProfile.jsx
+ │   └── SyncIndicator.jsx
+ ├── lib/
+ │   ├── session.js
+ │   └── supabase.js
+ └── store/
+     └── useStore.js
+tests/
+ ├── auth.test.js
+ └── store.test.js
+supabase/
+ └── migrations/
 ```
 
 ---
 
 ## 🚀 Deployment
+
+Set the same two public environment variables for each deployment and register its exact origin in Supabase Auth.
 
 Astral is optimized for deployment on:
 
@@ -189,13 +224,12 @@ vercel
 
 ## 🧠 Future Roadmap
 
-- ☁️ Cloud synchronization
+- ☁️ Hosted account verification, cross-device testing and offline recovery
 - 🤖 AI productivity assistant
 - 📊 Analytics dashboard
 - 🧠 Smart focus insights
 - 🔔 Notifications & reminders
 - 🎙️ Voice commands
-- 📱 React Native mobile app
 - 👥 Collaborative workspaces
 - 🌍 Real-time sync
 

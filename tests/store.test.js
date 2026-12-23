@@ -1,0 +1,135 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createClient } from "@supabase/supabase-js";
+import { createAccountStore } from "../src/store/useStore.js";
+
+const owner = "00000000-0000-4000-8000-000000000001";
+const task = { id: crypto.randomUUID(), user_id: owner, text: "Review", date: "2026-12-24",
+  tags: ["Work"], due_time: "09:00", priority: "high", completed: false, updated_at: "2026-12-24T00:00:00Z" };
+
+function fixture() {
+  const calls = [], responses = [], values = new Map();
+  const storage = {
+    getItem: k => values.get(k) ?? null, setItem: (k,v) => values.set(k,v),
+    removeItem: k => values.delete(k),
+  };
+  const client = createClient("https://fixture.invalid", "local-test", {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: { fetch: async (url, options) => {
+      const call = { method: options.method, q: new URL(url).searchParams,
+        body: options.body ? JSON.parse(options.body) : null };
+      calls.push(call);
+      const response = responses.shift();
+      if (!response) return Response.json({ message: "Unexpected request" }, { status: 400 });
+      return typeof response === "function" ? response(call) : Response.json(response);
+    } },
+  });
+  const make = (id = owner) => createAccountStore(client, id, storage).getState;
+  return { make, responses, values, calls };
+}
+
+test("shared legacy tasks and injected preferences cannot hydrate account data", async () => {
+  const { make, responses, values, calls } = fixture();
+  for (const name of ["astral-store-v1", "flashy-todo-v4"]) values.set(name, "legacy");
+  values.set("astral-preferences-v2:" + owner, JSON.stringify({ state: { tasks: [task], loaded: true, theme: "pink" } }));
+  const state = make();
+  assert.deepEqual(state().tasks, []);
+  assert.equal(state().loaded, false);
+  assert.equal(state().theme, "pink");
+  responses.push([]);
+  await state().fetchCloudTasks();
+  assert.deepEqual(calls.map(c => c.method), ["GET"]);
+  assert.equal(calls[0].q.get("user_id"), "eq." + owner);
+  state().setTheme("beige");
+  assert.equal(make()().theme, "beige");
+  assert.equal(make("B")().theme, "dark");
+  assert.equal(values.get("flashy-todo-v4"), "legacy");
+  assert.equal(values.get("astral-store-v1"), "legacy");
+  assert.deepEqual(Object.keys(JSON.parse(values.get("astral-preferences-v2:" + owner)).state).sort(), ["settings","theme"]);
+});
+
+test("UUID create, conditional completion and scoped deletion require confirmed rows", async () => {
+  const { make, responses, calls } = fixture();
+  const state = make();
+  responses.push([], ({body}) => Response.json(body));
+  await state().fetchCloudTasks();
+  assert.equal(await state().addTask({ ...task, user_id: "B", dueTime: "09:00" }), true);
+  const row = calls[1].body;
+  assert.equal(calls[1].method, "POST");
+  assert.match(row.id, /^[a-f0-9-]{36}$/);
+  assert.notEqual(row.id, task.id);
+  assert.equal(row.user_id, owner);
+  assert.equal(row.due_time, "09:00");
+  assert.equal(state().tasks[0].dueTime, "09:00");
+  responses.push({ ...row, completed: true }, [{id: row.id, user_id: owner}]);
+  await state().toggleTask(row.id);
+  assert.equal(state().tasks[0].completed, true);
+  assert.deepEqual(calls[2].body, { completed: true });
+  assert.equal(calls[2].q.get("id"), "eq." + row.id);
+  await state().deleteTask(row.id);
+  assert.equal(calls[3].q.get("id"), "in.(" + row.id + ")");
+  for (const c of calls.slice(2)) assert.equal(c.q.get("user_id"), "eq." + owner);
+  assert.deepEqual(state().tasks, []);
+  assert.equal(state().syncStatus, "synced");
+});
+
+test("bulk clear only affects selected completed records on the requested day", async () => {
+  const { make, responses, calls } = fixture();
+  const state = make();
+  const other = { ...task, id: crypto.randomUUID(), date: "2026-12-25", completed: true };
+  responses.push([{...task, completed: true}, other], [task]);
+  await state().fetchCloudTasks();
+  await state().clearCompleted(task.date, [task.id]);
+  assert.equal(calls[1].q.get("completed"), "eq.true");
+  assert.equal(calls[1].q.get("date"), "eq." + task.date);
+  assert.equal(calls[1].q.get("user_id"), "eq." + owner);
+  assert.deepEqual(state().tasks.map(t => t.id), [other.id]);
+});
+
+test("permission errors, empty deletion and stale updates preserve confirmed state", async () => {
+  const { make, responses, calls } = fixture();
+  const state = make();
+  const denied = () => Response.json({ code: "42501", message: "denied" }, { status: 403 });
+  responses.push(denied, [task], denied, [task], [], [task], denied);
+  assert.equal(await state().fetchCloudTasks(), false);
+  assert.equal(state().loaded, false);
+  for (const op of [() => state().toggleTask(task.id), () => state().deleteTask(task.id), () => state().addTask(task)]) {
+    await state().fetchCloudTasks();
+    assert.equal(await op(), false);
+    assert.equal(state().syncStatus, "error");
+    assert.equal(state().tasks[0].completed, false);
+  }
+  assert.equal(calls[2].q.get("updated_at"), "eq." + task.updated_at);
+  assert.ok(state().pendingId);
+  assert.equal(await state().addTask(task), false);
+  assert.equal(calls.length, 7);
+});
+
+test("no simultaneous fetch or write, and no data from a disposed session", async () => {
+  const { make, responses, calls } = fixture();
+  const state = make();
+  const delayed = Promise.withResolvers();
+  responses.push(() => delayed.promise);
+  const load = state().fetchCloudTasks();
+  assert.equal(await state().fetchCloudTasks(), false);
+  assert.equal(await state().addTask(task), false);
+  state().dispose();
+  delayed.resolve(Response.json([task]));
+  assert.equal(await load, false);
+  assert.deepEqual(state().tasks, []);
+  assert.equal(await state().fetchCloudTasks(), false);
+  assert.ok(calls.length <= 1);
+});
+
+test("wrong-owner results fail closed and pagination respects server row limits", async () => {
+  const { make, responses, calls } = fixture();
+  const state = make();
+  responses.push([{...task,user_id:"B"}]);
+  assert.equal(await state().fetchCloudTasks(), false);
+  assert.deepEqual(state().tasks, []);
+  const page = (n, row) => () => Response.json([row], { headers: { "content-range": n+"-"+n+"/2" } });
+  responses.push(page(0,task), page(1,{ ...task,id:crypto.randomUUID() }));
+  assert.equal(await state().fetchCloudTasks(), true);
+  assert.equal(state().tasks.length, 2);
+  assert.equal(calls[2].q.get("offset"), "1");
+});

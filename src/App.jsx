@@ -5,36 +5,22 @@ import {
   CalendarDays, Check, ChevronLeft, ChevronRight,
   Plus, Search, Sparkles, Trash2, Volume2, VolumeX, SkipForward,
   Flame, Target, AlertCircle, Tag, Clock, Settings, X, User, Sliders, ShieldCheck,
-  ChevronDown, ImagePlus, Trash, UploadCloud, Cloud, AlertTriangle
+  ChevronDown, ImagePlus, Trash, UploadCloud
 } from "lucide-react";
 
-const STORAGE_KEY = "flashy-todo-v4";
-const SETTINGS_KEY = "flashy-settings-v1";
-const CUSTOM_THEME_KEY = "flashy-custom-theme-v1";
+import { useStore } from "zustand";
+import { SyncIndicator } from "./components/SyncIndicator";
+import { UserProfile } from "./components/UserProfile";
 
-function uid() { return Math.random().toString(36).slice(2, 10); }
 function getLocalIsoDate(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 }
-const todayString = getLocalIsoDate();
-
-const initialTasks = [];
-
-const defaultSettings = { dailyGoal: 5, userName: "Operator", forgivingStreak: true, volume: 0.25 };
-
 const AUDIO_TRACKS = [
   { name: "Lo-Fi Study",   url: "https://cdn.pixabay.com/audio/2022/05/27/audio_1808fbf07a.mp3" },
   { name: "Chill Beats",   url: "https://cdn.pixabay.com/audio/2026/03/24/audio_cff6ecc835.mp3" },
   { name: "Night Rain",    url: "https://cdn.pixabay.com/audio/2025/05/31/audio_41498a0307.mp3" },
   { name: "Coffee Shop",   url: "https://cdn.pixabay.com/audio/2022/11/22/audio_febc508520.mp3" },
   { name: "Ambient Space", url: "https://cdn.pixabay.com/audio/2026/03/05/audio_4bcdfdf1cb.mp3" },
-];
-
-const EMPTY_MESSAGES = [
-  "System idle. Awaiting directives.",
-  "The grid is quiet. Add a mission.",
-  "No active protocols.",
-  "Cyber-deck clear. Ready for input.",
 ];
 
 const PRIORITY_OPTIONS = [
@@ -417,49 +403,32 @@ function WallpaperModal({ isOpen, onClose, onApply, onClear, hasCustom, t }) {
   );
 }
 
-function SyncIndicator({ status }) {
-  if (!status) return null;
-  return (
-    <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/5 border border-white/10 text-[10px] font-bold uppercase tracking-widest text-white/70 mr-2">
-      {status === 'syncing' && (
-        <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1, ease: "linear" }}>
-          <div className="w-3 h-3 border-[1.5px] border-white/30 border-t-white rounded-full" />
-        </motion.div>
-      )}
-      {status === 'synced' && <Cloud className="w-3 h-3 text-emerald-400" />}
-      {status === 'offline' && <AlertTriangle className="w-3 h-3 text-red-400" />}
-      <span>{status}</span>
-    </div>
-  );
-}
-
-function useStore() {
-  const [tasks, setTasksState] = useState(() => {
-    try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || initialTasks; }
-    catch { return initialTasks; }
+export default function App({ store, user, signOut }) {
+  const {
+    tasks, settings, setSettings, theme, setTheme, syncStatus, busy, error, pendingId: storePending,
+    addTask: saveTask, toggleTask, deleteTask, clearCompleted, fetchCloudTasks,
+  } = useStore(store);
+  const wallpaperKey = "astral-wallpaper-v2:" + user.id;
+  const [customTheme, setCustomTheme] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(wallpaperKey));
+      return saved?.wallpaperUrl?.startsWith("data:image/") ? saved : null;
+    } catch { return null; }
   });
-  const [syncStatus, setSyncStatus] = useState("synced");
+  const [wallpaperError, setWallpaperError] = useState("");
+  const [outgoingTheme, setOutgoingTheme] = useState("dark");
+  const [online, setOnline] = useState(() => navigator.onLine);
 
-  const setTasks = useCallback((newTasks) => {
-    setTasksState(prev => {
-      const evaluatedTasks = typeof newTasks === 'function' ? newTasks(prev) : newTasks;
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(evaluatedTasks));
-      return evaluatedTasks;
-    });
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
   }, []);
-
-  const pushTask = useCallback((task, action = "upsert") => {
-    setSyncStatus("syncing");
-    setTimeout(() => setSyncStatus("synced"), 1000);
-  }, []);
-
-  return { tasks, setTasks, pushTask, user: { name: "Operator" }, syncStatus };
-}
-
-export default function App() {
-  const { tasks, setTasks, pushTask, user, syncStatus } = useStore();
-  const [settings, setSettings] = useState(()=>{ try { return JSON.parse(localStorage.getItem(SETTINGS_KEY))||defaultSettings; } catch { return defaultSettings; } });
-  const [customTheme, setCustomTheme] = useState(()=>{ try { return JSON.parse(localStorage.getItem(CUSTOM_THEME_KEY))||null; } catch { return null; } });
+  const locked = busy || !!error || !online;
 
   const [input, setInput]     = useState("");
   const [priority, setPriority] = useState("medium");
@@ -467,9 +436,8 @@ export default function App() {
   const [dueTime, setDueTime]   = useState("");
   const [query, setQuery]       = useState("");
   const [filter, setFilter]     = useState("all");
-  const [activeTag, setActiveTag] = useState("all");
-  const [theme, setTheme]         = useState("dark");
-  const [selectedDate, setSelectedDate] = useState(todayString);
+  const [activeTag, setActiveTag] = useState(null);
+  const [selectedDate, setSelectedDate] = useState(() => getLocalIsoDate());
   const [calendarOffset, setCalendarOffset] = useState(0);
   const [audioOn, setAudioOn]   = useState(false);
   const [trackIndex, setTrackIndex] = useState(0);
@@ -477,12 +445,7 @@ export default function App() {
   const [isSettingsOpen, setIsSettingsOpen]   = useState(false);
   const [isWallpaperOpen, setIsWallpaperOpen] = useState(false);
   const [parallax, setParallax] = useState({ x:0, y:0 });
-  const [isInitialMount, setIsInitialMount] = useState(true);
-
-  const outgoingThemeRef = useRef("dark");
   const t = customTheme || themes[theme];
-
-  useEffect(()=>{ localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); if(audioRef.current) audioRef.current.volume=settings.volume; },[settings]);
 
   const cursorGlowRef = useRef(null);
   const cursorRingRef = useRef(null);
@@ -495,9 +458,9 @@ export default function App() {
   const audioRef      = useRef(null);
 
   useEffect(() => {
-    const timer = setTimeout(() => { setIsInitialMount(false); }, 100);
-    return () => clearTimeout(timer);
-  }, []);
+    const audio = audioRef.current;
+    if (audio) audio.volume = settings.volume;
+  }, [settings.volume]);
 
   useLayoutEffect(()=>{
     const onMove=(e)=>{
@@ -505,7 +468,7 @@ export default function App() {
       bgMousePos.current.x=e.clientX/window.innerWidth;
       bgMousePos.current.y=e.clientY/window.innerHeight;
       if(cursorDotRef.current) cursorDotRef.current.style.transform=`translate3d(${e.clientX}px,${e.clientY}px,0)`;
-      setParallax({ x:(e.clientX/window.innerWidth-0.5)*24, y:(e.clientY/window.innerHeight-0.5)*24 });
+      if(customTheme) setParallax({ x:(e.clientX/window.innerWidth-0.5)*24, y:(e.clientY/window.innerHeight-0.5)*24 });
     };
     window.addEventListener("mousemove",onMove);
     let raf;
@@ -529,48 +492,63 @@ export default function App() {
   useEffect(()=>{
     if(!audioRef.current) return;
     audioRef.current.load();
-    if(audioOn){ audioRef.current.volume=settings.volume; audioRef.current.play().catch(()=>{}); }
+    if(audioOn) audioRef.current.play().catch(()=>setAudioOn(false));
     else audioRef.current.pause();
-  },[audioOn,trackIndex,settings.volume]);
+  },[audioOn,trackIndex]);
+
+  const removeWallpaper=()=>{
+    setCustomTheme(null);
+    try {
+      localStorage.removeItem(wallpaperKey);
+      setWallpaperError("");
+    } catch { setWallpaperError("Wallpaper could not be removed from browser storage."); }
+  };
 
   const changeTheme=(next)=>{
     if(next===theme && !customTheme) return;
-    outgoingThemeRef.current=theme;
+    setOutgoingTheme(theme);
     setIsChangingTheme(true);
     setTimeout(()=>{
-      setTheme(next); setCustomTheme(null); localStorage.removeItem(CUSTOM_THEME_KEY);
+      setTheme(next); removeWallpaper();
       setTimeout(()=>setIsChangingTheme(false),220);
     },80);
   };
 
   const applyWallpaper=(imageUrl, palette)=>{
-    outgoingThemeRef.current=theme;
+    setOutgoingTheme(theme);
     setIsChangingTheme(true);
-    fetch(imageUrl).then(r=>r.blob()).then(blob=>new Promise(res=>{
-      const reader=new FileReader(); reader.onloadend=()=>res(reader.result); reader.readAsDataURL(blob);
+    fetch(imageUrl).then(r=>r.blob()).then(blob=>new Promise((res,reject)=>{
+      const reader=new FileReader(); reader.onload=()=>res(reader.result); reader.onerror=()=>reject(reader.error); reader.readAsDataURL(blob);
     })).then(base64=>{
       const built=buildCustomTheme(base64, palette);
       setCustomTheme(built);
-      try { localStorage.setItem(CUSTOM_THEME_KEY, JSON.stringify(built)); } catch(e) {
-        const slim={ ...built, wallpaperUrl: "" };
-        setCustomTheme(slim);
+      try {
+        localStorage.setItem(wallpaperKey, JSON.stringify(built));
+        setWallpaperError("");
+      } catch {
+        setWallpaperError("Wallpaper applied for this session only. Browser storage is full or unavailable.");
       }
+    }).catch(() => setWallpaperError("Could not load that wallpaper.")).finally(() => {
       setTimeout(()=>setIsChangingTheme(false),320);
     });
   };
 
   const clearWallpaper=()=>{
     setIsChangingTheme(true);
-    setCustomTheme(null); localStorage.removeItem(CUSTOM_THEME_KEY);
+    removeWallpaper();
     setTimeout(()=>setIsChangingTheme(false),220);
   };
 
-  const filteredTasks=useMemo(()=>tasks.filter(task=>{
-    return task.date===selectedDate &&
-      (task.text.toLowerCase().includes(query.toLowerCase()) || task.tags?.some(tg=>tg.toLowerCase().includes(query.toLowerCase()))) &&
-      (filter==="all"||(filter==="active"&&!task.completed)||(filter==="done"&&task.completed)) &&
-      (activeTag==="all"||task.tags?.includes(activeTag));
-  }),[tasks,query,filter,selectedDate,activeTag]);
+  const dailyTasks = useMemo(() => tasks.filter(t => t.date === selectedDate), [tasks, selectedDate]);
+  const uniqueTags = useMemo(() => [...new Set(dailyTasks.flatMap(t => t.tags))], [dailyTasks]);
+  const tag = uniqueTags.includes(activeTag) ? activeTag : null;
+  const filteredTasks = useMemo(() => dailyTasks.filter(task => {
+    const matches = value => value.toLowerCase().includes(query.toLowerCase());
+    return (matches(task.text) || task.tags.some(matches)) &&
+      (filter==="all" || (filter==="active" && !task.completed) || (filter==="done" && task.completed)) &&
+      (tag===null || task.tags.includes(tag));
+  }), [dailyTasks, query, filter, tag]);
+  const completedIds = filteredTasks.filter(task => task.completed).map(task => task.id);
 
   const currentStreak=useMemo(()=>{
     let count=0, d=new Date();
@@ -580,45 +558,29 @@ export default function App() {
     return count;
   },[tasks,settings.forgivingStreak]);
 
-  const uniqueTags=useMemo(()=>{ const s=new Set(); tasks.filter(tk=>tk.date===selectedDate).forEach(tk=>tk.tags?.forEach(tg=>s.add(tg))); return [...s]; },[tasks,selectedDate]);
+  const completedToday = dailyTasks.filter(t => t.completed).length;
+  const progress = dailyTasks.length ? Math.round(completedToday / dailyTasks.length * 100) : 0;
+  const goalPct = Math.min(100, (completedToday / settings.dailyGoal) * 100);
 
-  const completedToday=filteredTasks.filter(tk=>tk.completed).length;
-  const progress=filteredTasks.length?Math.round((completedToday/filteredTasks.length)*100):0;
-  const goalPct=Math.min(100,(completedToday/settings.dailyGoal)*100);
-
-  const addTask=()=>{
-    const text=input.trim(); if(!text) return;
-    const parsedTags=tagInput?tagInput.split(",").map(tg=>tg.trim()).filter(Boolean):[];
-    const task = { id:uid(), text, completed:false, date:selectedDate, priority, tags:parsedTags, dueTime };
-    setTasks(prev => {
-        const next = [task, ...prev];
-        return next;
-    });
-    pushTask(task);
+  function resetDraft() {
     setInput(""); setTagInput(""); setDueTime(""); setPriority("medium");
-  };
-  const toggleTask = (id) => {
-    setTasks(prev => {
-        const next = prev.map(tk => tk.id === id ? { ...tk, completed: !tk.completed } : tk);
-        const updatedTask = next.find(tk => tk.id === id);
-        if (updatedTask) pushTask(updatedTask);
-        return next;
-    });
-  };
-  const deleteTask = (id) => {
-    const taskToDelete = tasks.find(tk => tk.id === id);
-    setTasks(prev => prev.filter(tk => tk.id !== id));
-    if (taskToDelete) pushTask(taskToDelete, "delete");
-  };
-  const clearCompleted = () => {
-    const completed = tasks.filter(tk => tk.completed);
-    setTasks(prev => prev.filter(tk => !tk.completed));
-    completed.forEach(tk => pushTask(tk, "delete"));
-  };
+  }
+
+  async function addTask() {
+    const text = input.trim();
+    if (!text || locked) return;
+    const tags = [...new Set(tagInput.split(",").map(t => t.trim()).filter(Boolean))];
+    if (await saveTask({ text, date: selectedDate, priority, tags, dueTime })) resetDraft();
+  }
+
+  async function reloadMissions() {
+    const { pendingId } = store.getState();
+    if (await fetchCloudTasks() && pendingId && store.getState().tasks.some(t => t.id === pendingId)) {
+      resetDraft();
+    }
+  }
 
   const calendarDays=useMemo(()=>Array.from({length:7},(_,i)=>{ const d=new Date(); d.setDate(d.getDate()-3+i+calendarOffset); return d; }),[calendarOffset]);
-  const emptyMsg=useMemo(()=>EMPTY_MESSAGES[new Date(selectedDate).getDate()%EMPTY_MESSAGES.length],[selectedDate]);
-
   const cardTransitionGlow=isChangingTheme?t.transitionBoxShadow:undefined;
   const accentStyle=customTheme?.accentGradient?{ background:customTheme.accentGradient, color:"#fff" }:undefined;
 
@@ -660,7 +622,7 @@ export default function App() {
         {customTheme && (
           <motion.div className="pointer-events-none fixed inset-0 z-[2]"
             style={{
-              background:`radial-gradient(circle at ${(bgMousePos.current?.x||0.5)*100}% ${(bgMousePos.current?.y||0.5)*100}%,${t.gradBlob1} 0%,transparent 45%)`,
+              background:`radial-gradient(circle at ${(parallax.x/24+0.5)*100}% ${(parallax.y/24+0.5)*100}%,${t.gradBlob1} 0%,transparent 45%)`,
               mixBlendMode:"screen",
             }} />
         )}
@@ -671,25 +633,25 @@ export default function App() {
 
         <div className="flex w-full max-w-[1380px] items-stretch gap-6 px-5 py-5 scale-[0.95] origin-top relative z-10">
 
-          <div className="flex-1 flex flex-col gap-5">
+          <div className="min-w-0 flex-1 flex flex-col gap-5">
             <GlowCard glowColor={t.cardHoverGlow} transitionGlow={cardTransitionGlow}
               className={`glass-card flex-1 rounded-[1.4rem] border p-5 ${t.card}`}>
 
-              <div className="mb-6 flex items-start justify-between">
+              <div className="mb-6 flex flex-wrap gap-y-3 items-start justify-between">
                 <div>
                   <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/10 px-3 py-2 text-xs">
                     <Sparkles className="h-3.5 w-3.5" /> Welcome back, {settings.userName}.
                   </div>
                   <h1 className="text-3xl font-black tracking-tight leading-tight">Astral ✨</h1>
-                  <p className={`mt-3 text-base whitespace-nowrap ${t.subtitle}`}>
+                  <p className={`mt-3 text-base ${t.subtle}`}>
                     {customTheme
                       ? "Your universe. Your wallpaper. Your rules."
                       : "Mission control for focus, flow, and deep work."}
                   </p>
                 </div>
 
-                <div className="flex items-center gap-4 z-50">
-                  <SyncIndicator status={syncStatus} />
+                <div className="flex flex-wrap items-center gap-4 z-50">
+                  <SyncIndicator status={online ? syncStatus : "offline"} />
                   <MagneticButton onClick={()=>setAudioOn(a=>!a)} className={`rounded-full p-2 ${t.button}`}>
                     {audioOn?<Volume2 className="h-4 w-4"/>:<VolumeX className="h-4 w-4"/>}
                   </MagneticButton>
@@ -742,7 +704,7 @@ export default function App() {
                   </MagneticButton>
 
                   <div className="mx-2 h-8 w-px bg-white/10 shrink-0"/>
-                  <MagneticButton onClick={()=>setIsSettingsOpen(true)} className={`rounded-full p-2 ${t.button}`}>
+                  <MagneticButton title="Settings" onClick={()=>setIsSettingsOpen(true)} className={`rounded-full p-2 ${t.button}`}>
                     <Settings className="h-4 w-4"/>
                   </MagneticButton>
                 </div>
@@ -765,7 +727,7 @@ export default function App() {
                     const isActive=iso===selectedDate;
                     const dayTasks=tasks.filter(tk=>tk.date===iso).length;
                     return (
-                      <MagneticButton key={iso} onClick={()=>setSelectedDate(iso)} strength={0.2}
+                      <MagneticButton key={iso} onClick={()=>{setSelectedDate(iso);setActiveTag(null);}} strength={0.2}
                         className={`rounded-[1rem] border p-3 transition-all duration-300 ${isActive?t.activeCalendar:t.button}`}
                         style={isActive&&customTheme?{ background:"rgba(255,255,255,0.2)", borderColor:"rgba(255,255,255,0.5)", boxShadow:`0 0 20px ${t.glowColor}` }:undefined}>
                         <div className="text-[10px] uppercase tracking-[0.2em] opacity-60">{day.toLocaleDateString("en-US",{weekday:"short"})}</div>
@@ -814,17 +776,17 @@ export default function App() {
               <div className="flex gap-3">
                 <div className="relative flex-1">
                   <Plus className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 opacity-60"/>
-                  <input value={input} onChange={e=>setInput(e.target.value)}
+                  <input disabled={busy || !!storePending} value={input} onChange={e=>setInput(e.target.value)}
                     onKeyDown={e=>e.key==="Enter"&&addTask()} placeholder="Add a new task"
                     className={`w-full rounded-xl border py-3 pl-11 pr-4 text-sm outline-none transition-all ${t.input} cursor-none`}/>
                 </div>
-                <MagneticButton onClick={addTask}
+                <MagneticButton disabled={locked} onClick={addTask}
                   className={`rounded-xl px-6 py-3 text-sm font-bold transition-all ${customTheme?"text-white":"bg-gradient-to-r "+t.accent+" "+t.accentText}`}
                   style={accentStyle}>
                   Add task
                 </MagneticButton>
               </div>
-              <div className="flex gap-2 mt-3 overflow-x-auto pb-1 no-scrollbar items-center">
+              <fieldset disabled={busy || !!storePending} className="flex min-w-0 gap-2 mt-3 overflow-x-auto pb-1 no-scrollbar items-center">
                 <PrioritySelect value={priority} onChange={setPriority} t={t}/>
                 <div className="relative">
                   <Tag className="absolute left-3 top-1/2 h-3 w-3 -translate-y-1/2 opacity-50"/>
@@ -837,7 +799,7 @@ export default function App() {
                   <input type="time" value={dueTime} onChange={e=>setDueTime(e.target.value)}
                     className={`rounded-lg py-2 pl-8 pr-3 text-xs font-semibold outline-none cursor-none ${t.input}`}/>
                 </div>
-              </div>
+              </fieldset>
               <div className="w-full h-px bg-white/10 my-4"/>
               <div className="flex items-center gap-4">
                 <div className="relative flex-1">
@@ -854,7 +816,9 @@ export default function App() {
                     </MagneticButton>
                   ))}
                 </div>
-                <MagneticButton onClick={clearCompleted} className={`rounded-xl px-4 py-3 text-sm ${t.button}`}>Clear done</MagneticButton>
+                <MagneticButton title="Remove completed missions visible on this date"
+                  disabled={locked || !completedIds.length}
+                  onClick={() => clearCompleted(selectedDate, completedIds.slice(0, 100))} className={`rounded-xl px-4 py-3 text-sm ${t.button}`}>{completedIds.length > 100 ? "Clear 100 done" : "Clear done"}</MagneticButton>
               </div>
             </GlowCard>
           </div>
@@ -870,13 +834,20 @@ export default function App() {
                     {(()=>{ const[y,m,d]=selectedDate.split("-"); return new Date(y,m-1,d).toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"}); })()}
                   </p>
                 </div>
-                <div className={`rounded-full border px-4 py-2 text-sm font-bold ${t.button}`}>{filteredTasks.length} Active</div>
+                <div className={`rounded-full border px-4 py-2 text-sm font-bold ${t.button}`}>{filteredTasks.length} {filter === "active" ? "Active" : filter === "done" ? "Done" : "Shown"}</div>
               </div>
+              {error && (
+                <div role="alert" className="mb-3 rounded-xl border border-red-300/30 bg-red-500/10 p-3 text-sm">
+                  {error}
+                  <button disabled={busy || !online} onClick={reloadMissions} className="ml-2 underline">Reload missions</button>
+                </div>
+              )}
+              {wallpaperError && <p role="alert" className="mb-3 text-sm">{wallpaperError}</p>}
               {uniqueTags.length>0 && (
                 <div className="flex gap-2 overflow-x-auto pb-2 no-scrollbar">
-                  <button onClick={()=>setActiveTag("all")} className={`px-3 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider border ${activeTag==="all"?"bg-white text-black border-white":t.button}`}>All</button>
+                  <button onClick={()=>setActiveTag(null)} className={`px-3 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider border ${tag===null?"bg-white text-black border-white":t.button}`}>All</button>
                   {uniqueTags.map(tg=>(
-                    <button key={tg} onClick={()=>setActiveTag(tg)} className={`px-3 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider border ${activeTag===tg?"bg-white text-black border-white":t.button}`}>{tg}</button>
+                    <button key={tg} onClick={()=>setActiveTag(tg)} className={`px-3 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider border ${tag===tg?"bg-white text-black border-white":t.button}`}>{tg}</button>
                   ))}
                 </div>
               )}
@@ -935,7 +906,7 @@ export default function App() {
                       initial={{ opacity:0,y:12,scale:0.97 }} animate={{ opacity:1,y:0,scale:1 }}
                       exit={{ opacity:0,x:24,scale:0.95 }} transition={{ duration:0.28 }}
                       className={`group flex items-start gap-4 rounded-[1.1rem] border p-4 transition-all hover:-translate-y-0.5 ${task.completed?"border-emerald-400/20 bg-emerald-400/5":t.card}`}>
-                      <MagneticButton strength={0.4} onClick={()=>toggleTask(task.id)}
+                      <MagneticButton title={task.completed ? "Reopen task" : "Complete task"} disabled={locked} strength={0.4} onClick={()=>toggleTask(task.id)}
                         className={`mt-0.5 flex shrink-0 h-7 w-7 items-center justify-center rounded-full border transition-all ${task.completed?"border-emerald-400 bg-emerald-400 text-white shadow-[0_0_15px_rgba(52,211,153,0.4)]":t.button}`}>
                         <AnimatePresence>
                           {task.completed && (
@@ -966,7 +937,7 @@ export default function App() {
                           )}
                         </div>
                       </div>
-                      <MagneticButton strength={0.4} onClick={()=>deleteTask(task.id)}
+                      <MagneticButton title="Delete task" disabled={locked} strength={0.4} onClick={()=>deleteTask(task.id)}
                         className={`rounded-xl p-2.5 transition-all opacity-0 group-hover:opacity-100 hover:bg-red-500/20 hover:text-red-400 hover:border-red-500/30 ${t.button}`}>
                         <Trash2 className="h-4 w-4"/>
                       </MagneticButton>
@@ -984,10 +955,11 @@ export default function App() {
               className="fixed inset-0 z-[99990] flex items-center justify-center bg-black/60 backdrop-blur-sm px-4">
               <motion.div initial={{ scale:0.95,opacity:0,y:20 }} animate={{ scale:1,opacity:1,y:0 }}
                 exit={{ scale:0.95,opacity:0,y:20 }}
-                className={`w-full max-w-md rounded-[2rem] border p-8 shadow-2xl relative ${t.card}`}>
-                <button onClick={()=>setIsSettingsOpen(false)} className={`absolute top-6 right-6 p-2 rounded-full border ${t.button}`}><X className="w-5 h-5"/></button>
+                className={`w-full max-w-md max-h-[90vh] overflow-y-auto rounded-[2rem] border p-8 shadow-2xl relative ${t.card}`}>
+                <button aria-label="Close settings" onClick={()=>setIsSettingsOpen(false)} className={`absolute top-6 right-6 p-2 rounded-full border ${t.button}`}><X className="w-5 h-5"/></button>
                 <h2 className="text-2xl font-black mb-8 flex items-center gap-3"><Settings className="w-6 h-6 text-cyan-400"/> System Config</h2>
                 <div className="space-y-6">
+                  <UserProfile user={user} signOut={signOut} buttonClass={t.button} />
                   <div>
                     <label className={`text-xs font-bold uppercase tracking-widest mb-2 flex items-center gap-2 ${t.subtle}`}><User className="w-4 h-4"/> Operator Designation</label>
                     <input type="text" value={settings.userName} onChange={e=>setSettings(p=>({...p,userName:e.target.value}))}
@@ -1039,7 +1011,7 @@ export default function App() {
                 initial={{ opacity:0 }} animate={{ opacity:1 }} exit={{ opacity:0 }}
                 transition={{ duration:0.18 }}
                 className="fixed inset-0 pointer-events-none"
-                style={{ zIndex:2147483640, background:themes[outgoingThemeRef.current]?.overlayColor||"rgba(0,0,0,0.5)", backdropFilter:"blur(8px)", WebkitBackdropFilter:"blur(8px)" }}/>
+                style={{ zIndex:2147483640, background:themes[outgoingTheme]?.overlayColor||"rgba(0,0,0,0.5)", backdropFilter:"blur(8px)", WebkitBackdropFilter:"blur(8px)" }}/>
             )}
           </AnimatePresence>
           <div ref={cursorGlowRef}

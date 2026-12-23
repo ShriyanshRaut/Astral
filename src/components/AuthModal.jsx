@@ -22,9 +22,9 @@ const CURSOR = {
   dotShadow: "0 0 20px rgba(255,255,255,0.95), 0 0 40px rgba(139,92,246,0.7), 0 0 70px rgba(109,40,217,0.4)",
 };
 
-export function AuthModal() {
+export function AuthModal({ initialError = null }) {
   const [loading, setLoading] = useState(null);
-  const [error, setError]     = useState(null);
+  const [error, setError]     = useState(initialError);
 
   // Cursor refs
   const cursorGlowRef = useRef(null);
@@ -87,8 +87,8 @@ export function AuthModal() {
         options: { redirectTo: window.location.origin },
       });
       if (error) throw error;
-    } catch (e) {
-      setError(e.message || "Sign-in failed. Try again.");
+    } catch {
+      setError("Sign-in failed. Check your connection and try again.");
       setLoading(null);
     }
   };
