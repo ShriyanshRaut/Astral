@@ -247,3 +247,20 @@ test("an expired token blocks changes until a read succeeds and never replays th
   assert.equal(state().sessionExpired, false);
   assert.deepEqual(calls.map(c => c.method), ["GET", "POST", "GET"]);
 });
+
+test("rows without timestamps still reject stale completion and deletion", async () => {
+  const { make, responses, calls } = fixture();
+  const state = make();
+  const old = { ...task, updated_at: null, completed: null };
+  const newer = { ...old, completed: true };
+  responses.push([old], () => Response.json({code: "PGRST116"}, {status: 406}), [newer], []);
+  await state().fetchCloudTasks();
+  assert.equal(await state().toggleTask(task.id), false);
+  assert.equal(calls[1].q.get("completed"), "not.is.true");
+  assert.equal(calls[1].q.get("updated_at"), "is.null");
+  await state().fetchCloudTasks();
+  assert.equal(await state().deleteTask(task.id), false);
+  assert.equal(calls[3].q.get("completed"), "is.true");
+  assert.equal(calls[3].q.get("updated_at"), "is.null");
+  assert.equal(state().tasks.length, 1);
+});

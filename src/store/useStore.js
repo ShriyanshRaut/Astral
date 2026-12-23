@@ -27,6 +27,15 @@ function fromRow(row, owner) {
   };
 }
 
+// The UI treats nullable completion values as active. Guard that same state
+// on the server even when a legacy timestamp is missing or hasn't advanced.
+function matchSnapshot(query, task) {
+  const version = task.updatedAt == null
+    ? query.is("updated_at", null)
+    : query.eq("updated_at", task.updatedAt);
+  return task.completed ? version.is("completed", true) : version.not("completed", "is", true);
+}
+
 class TaskConflict extends Error {}
 
 function checked({ data, error }) {
@@ -107,7 +116,7 @@ export function createAccountStore(client, owner, storage) {
       if (date) query = query.eq("date", date).eq("completed", true);
       if (!date && ids.length === 1) {
         const task = tasks.find(t => t.id === ids[0]);
-        if (task.updatedAt) query = query.eq("updated_at", task.updatedAt);
+        query = matchSnapshot(query, task);
       }
       const rows = checked(await query.select("id,user_id").abortSignal(signal));
       for (const row of rows) {
@@ -161,7 +170,7 @@ export function createAccountStore(client, owner, storage) {
         if (!task) throw new Error("Unknown task");
         let query = client.from("tasks").update({ completed: !task.completed })
           .eq("id", id).eq("user_id", owner);
-        if (task.updatedAt) query = query.eq("updated_at", task.updatedAt);
+        query = matchSnapshot(query, task);
         const row = checked(await query.select(COLUMNS).abortSignal(signal).single());
         if (row.id !== id || row.completed !== !task.completed) throw new Error("Unexpected update");
         const updated = fromRow(row, owner);
