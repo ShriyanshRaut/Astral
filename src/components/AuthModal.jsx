@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { GitBranch, Sparkles, Loader2 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { supabase } from "../lib/supabase";
+import { signInWithProvider } from "../lib/session";
 
 const PARTICLES = Array.from({ length: 24 }, () => ({
   left:     `${Math.random() * 100}%`,
@@ -82,10 +83,7 @@ export function AuthModal({ initialError = null }) {
     setLoading(provider);
     setError(null);
     try {
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider,
-        options: { redirectTo: window.location.origin },
-      });
+      const { error } = await signInWithProvider(supabase, provider, window.location.origin);
       if (error) throw error;
     } catch {
       setError("Sign-in failed. Check your connection and try again.");

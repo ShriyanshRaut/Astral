@@ -1,7 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate as tick } from "node:timers/promises";
-import { watchSession } from "../src/lib/session.js";
+import { createClient } from "@supabase/supabase-js";
+import { signInWithProvider, watchSession } from "../src/lib/session.js";
+
+test("every Google sign-in requests account selection without changing GitHub", async () => {
+  const client = createClient("https://fixture.invalid", "local-test", {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+  const origin = "http://localhost:5173";
+  for (const provider of ["google", "github", "google"]) {
+    const { data, error } = await signInWithProvider(client, provider, origin);
+    assert.ifError(error);
+    const params = new URL(data.url).searchParams;
+    assert.equal(params.get("redirect_to"), origin);
+    assert.equal(params.get("provider"), provider);
+    assert.deepEqual(params.getAll("prompt"), provider === "google" ? ["select_account"] : []);
+  }
+});
 
 function fixture(error = null, storage, events) {
   let notify, state, unsubscribed = false;

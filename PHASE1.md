@@ -15,8 +15,8 @@ The branch starts from main at 382095f. The desktop dashboard now uses one Zusta
 ## Test record
 
 - The local Vite preview and existing Vercel homepage both returned HTTP 200. Supabase Auth health returned 200. Google and GitHub sign-in requests returned 302 redirects with the expected Supabase callback. These checks stopped before provider sign-in. The Vercel site still serves the previous version.
-- All thirteen tests, lint and the production build passed. Vite flagged the 613 kB JavaScript bundle, and Browserslist reported outdated data.
-- The repeatable checks are `npm test`, `npm run lint` and `npm run build`. Thirteen tests cover account changes, session cleanup, OAuth errors, logout failures, cache isolation, pagination, CRUD, failed writes, concurrent operations and scoped bulk deletion.
+- All fourteen tests, lint and the production build passed. Vite flagged the 613.11 kB JavaScript bundle, and Browserslist reported outdated data.
+- The repeatable checks are `npm test`, `npm run lint` and `npm run build`. Fourteen tests cover provider redirects, account changes, session cleanup, OAuth errors, logout failures, cache isolation, pagination, CRUD, failed writes, concurrent operations and scoped bulk deletion.
 - In a separate disposable PostgreSQL test, the migration ran twice. RLS stayed enabled, anonymous reads and writes were denied, authenticated TRUNCATE privileges were absent, both fixture users could manage their own rows and neither could change the other's data or transfer ownership.
 - A separate React integration run used the production-mode bundle in jsdom with synthetic auth callbacks, the installed Supabase SDK and a loopback API backed by that database. A → B → A, refresh, preference isolation, task creation, tags, time, completion, scoped clear, deletion, failed insert recovery and local logout were exercised. No real provider consent, visual browser rendering, production data or production trigger was involved.
 
@@ -27,6 +27,10 @@ The owner confirmed sign-in with one account on localhost. GitHub reported a suc
 A local simulation reproduced a second tab showing private missions after the server rejected sign-out. Tabs now listen for the pending sign-out entry in shared browser storage, clear the matching store and show a retry option. A pending sign-out in one account does not block a new account. This depends on storage being available across tabs on the same origin. A failed logout still requires a successful retry to end the session.
 
 The four-tab simulation passed after the fix, including a rejected sign-out and retry. A separate run delayed an A task response until after B signed in. B's dashboard remained isolated. Both used jsdom, synthetic identities and a disposable database. Actual desktop tabs and hosted accounts still need verification.
+
+## Google account selection
+
+After local sign-out, Google could reuse its existing browser session. The login button now requests `prompt=select_account` for Google only. The SDK regression test checks repeated sign-in and the redirect origin. The live Supabase redirect to accounts.google.com included that prompt and the expected callback. GitHub received no prompt. The local simulated sign-out and account switch still passed. Seeing the chooser and signing into a second live account remain to be confirmed in a desktop browser.
 
 ## Before release
 

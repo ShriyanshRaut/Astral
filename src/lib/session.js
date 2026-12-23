@@ -1,5 +1,12 @@
 import { createAccountStore } from "../store/useStore.js";
 
+export function signInWithProvider(client, provider, redirectTo) {
+  const options = { redirectTo };
+  // Google's browser session survives signing out of Astral.
+  if (provider === "google") options.queryParams = { prompt: "select_account" };
+  return client.auth.signInWithOAuth({ provider, options });
+}
+
 // Attach exactly one listener after Supabase has finished processing any OAuth callback.
 // All network work is outside the auth callback. Each identity gets a new store.
 export function watchSession(client, publish, storage, events = globalThis.window) {
