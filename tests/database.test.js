@@ -97,3 +97,29 @@ test("reapplying task policies preserves existing missions and enforces owner-on
   }
   assert.deepEqual(await snapshot(), original);
 });
+
+test("the read-only timestamp check distinguishes an active trigger from unchanged data", async t => {
+  const db = await database(t);
+  const query = sql("checks/verify_task_timestamp.sql");
+  const inspect = async () => (await db.query(query)).rows[0];
+  assert.equal((await inspect()).matching_rows, 0);
+  await db.exec(`
+    insert into public.tasks(user_id,text,created_at,updated_at,completed)
+    values ('${A}', 'Astral Sync Check 7318', '2026-01-01', '2026-01-01', true);
+  `);
+  assert.equal((await inspect()).result, "Timestamp missing or unchanged");
+  await db.exec(`
+    create function stamp() returns trigger language plpgsql as $$
+    begin new.updated_at := now(); return new; end $$;
+    create trigger tasks_updated_at before update on public.tasks
+      for each row execute function stamp();
+    update public.tasks set completed=false where text='Astral Sync Check 7318';
+  `);
+  assert.equal((await inspect()).result, "Complete the mission in Astral");
+  await db.exec("update public.tasks set completed=true where text='Astral Sync Check 7318'");
+  assert.deepEqual(await inspect(), {
+    update_trigger_enabled: true, matching_rows: 1, result: "Timestamp advanced",
+  });
+  await db.exec("alter table public.tasks disable trigger tasks_updated_at");
+  assert.equal((await inspect()).update_trigger_enabled, false);
+});
