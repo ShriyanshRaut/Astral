@@ -17,11 +17,15 @@
 
 ## Verification
 
-Run `npm ci`, `npm test`, `npm run lint` and `npm run build` with the public configuration described in README. Thirty-one automated tests passed in the local checkout. New coverage includes event coalescing, first-load recovery, cleanup, delayed reads, stale deletion and reconciliation of uncertain writes. The build still reports a large JavaScript chunk.
+Run `npm ci`, `npm test`, `npm run lint` and `npm run build` with the public configuration described in README. Thirty-three automated tests passed in the local checkout. New coverage includes event coalescing, first-load recovery, cleanup, delayed reads, stale deletion and reconciliation of uncertain writes. The build still reports a large JavaScript chunk.
 
 The npm test suite includes a disposable PostgreSQL database through the development dependency PGlite. It applies the project migration twice, compares rows and grants, and verifies rollback on an unexpected policy, anonymous denial, cross-account isolation and legitimate owner operations. The database runs in memory with synthetic roles and requires no hosted database credentials.
 
 Additional tests used a production-mode bundle, simulated desktop tabs in jsdom, the Supabase SDK and a disposable PostgreSQL fixture. Two independent profiles shared one synthetic identity. Focus fetched another profile's insert once, preserved an unsent draft, rejected a stale deletion, loaded an external deletion on reconnect and recovered from a read failure. A deliberately lost acknowledgement after an insert resulted in one stored mission and one POST. Account switching, delayed responses, sign-out retry, date and tag filters, priority and clearing were rechecked. Simulated browser history events hid a cached dashboard immediately, restored the active account and respected sign-out while away. Returning to login re-enabled provider buttons. jsdom cannot perform real provider navigation. Two simultaneous completion attempts produced a single update and a conflict. Both views agreed after refresh. A stale bulk clear preserved a reopened mission. These checks also passed on fixture rows with null timestamps. These separate simulations are outside the npm test suite.
+
+## Desktop feedback
+
+The owner saw missions created in each window appear in both while using Google and GitHub. Settings now lists linked providers and has an expandable Account ID. Matching IDs confirm the windows share one Astral account. The provider names alone do not establish identity. Whether the windows used separate browser profiles and whether changes appeared without refocusing remains unconfirmed.
 
 ## Remaining checks
 
