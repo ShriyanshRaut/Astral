@@ -9,11 +9,19 @@
 - An unfinished draft stays editable during a background read. A save with a missing acknowledgement keeps its draft locked until a successful reload. If the UUID already exists on the server the draft clears, otherwise the user can retry. The app never replays writes automatically. A full page reload still loses unsaved input.
 - A single deletion now checks the last observed update timestamp when available, as completion changes already do. If a newer version prevents the operation, refresh and review the current list. This depends on the database maintaining updated_at. Bulk clear still checks selected IDs, owner, date and completion.
 
+## Recovery and data integrity
+
+- A delayed insert can commit after a reload. Retrying an unchanged draft in the same session reuses its UUID until the save is confirmed. A changed draft has a fresh UUID. This protection does not survive a page reload or account switch.
+- When the exact task count changes between pages, Astral rejects that read and keeps the previous list until a successful retry. Null elements in a stored tag list no longer break search.
+- When the browser caches a page for Back or Forward navigation, Astral removes the old dashboard before freezing. Returning starts a fresh session check. As with a full page reload, unsaved inputs are lost on this path. A token refresh after an expiry error schedules a read, never an automatic write. An uncertain insert awaiting a status check still uses the normal draft reconciliation path.
+
 ## Verification
 
-Run `npm ci`, `npm test`, `npm run lint` and `npm run build` with the public configuration described in README. Twenty automated tests passed in the local checkout. New coverage includes event coalescing, first-load recovery, cleanup, delayed reads, stale deletion and reconciliation of uncertain writes. The build still reports a large JavaScript chunk.
+Run `npm ci`, `npm test`, `npm run lint` and `npm run build` with the public configuration described in README. Thirty automated tests passed in the local checkout. New coverage includes event coalescing, first-load recovery, cleanup, delayed reads, stale deletion and reconciliation of uncertain writes. The build still reports a large JavaScript chunk.
 
-Additional tests used a production-mode bundle, simulated desktop tabs in jsdom, the Supabase SDK and a disposable PostgreSQL fixture. Two independent profiles shared one synthetic identity. Focus fetched another profile's insert once, preserved an unsent draft, rejected a stale deletion, loaded an external deletion on reconnect and recovered from a read failure. A deliberately lost acknowledgement after an insert resulted in one stored mission and one POST. Account switching, delayed responses, sign-out retry, date and tag filters, priority and clearing were rechecked. These separate simulations are outside the npm test suite.
+The npm test suite includes a disposable PostgreSQL database through the development dependency PGlite. It applies the project migration twice, compares rows and grants, and verifies rollback on an unexpected policy, anonymous denial, cross-account isolation and legitimate owner operations. The database runs in memory with synthetic roles and requires no hosted database credentials.
+
+Additional tests used a production-mode bundle, simulated desktop tabs in jsdom, the Supabase SDK and a disposable PostgreSQL fixture. Two independent profiles shared one synthetic identity. Focus fetched another profile's insert once, preserved an unsent draft, rejected a stale deletion, loaded an external deletion on reconnect and recovered from a read failure. A deliberately lost acknowledgement after an insert resulted in one stored mission and one POST. Account switching, delayed responses, sign-out retry, date and tag filters, priority and clearing were rechecked. Simulated browser history events hid a cached dashboard immediately, restored the active account and respected sign-out while away. Returning to login re-enabled provider buttons. jsdom cannot perform real provider navigation. These separate simulations are outside the npm test suite.
 
 ## Remaining checks
 

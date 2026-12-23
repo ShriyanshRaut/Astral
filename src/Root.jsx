@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useStore } from "zustand";
 import { supabase } from "./lib/supabase";
-import { watchSession } from "./lib/session";
+import { watchPageSession } from "./lib/session";
 import { AuthModal } from "./components/AuthModal";
 import { watchMissionRefresh } from "./lib/missionRefresh";
 import App from "./App";
@@ -39,7 +40,7 @@ export default function Root() {
 
   useEffect(() => {
     if (!supabase) return;
-    const watcher = watchSession(supabase, setSession);
+    const watcher = watchPageSession(supabase, setSession, window, flushSync);
     controller.current = watcher;
     return () => watcher.close();
   }, []);

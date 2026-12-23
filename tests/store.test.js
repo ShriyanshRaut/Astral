@@ -233,3 +233,17 @@ test("a late insert that appears on a second read is recognized without a second
   assert.equal(state().tasks.length, 1);
   assert.deepEqual(calls.map(c => c.method), ["GET", "POST", "GET", "GET"]);
 });
+
+test("an expired token blocks changes until a read succeeds and never replays the insert", async () => {
+  const { make, responses, calls } = fixture();
+  const state = make();
+  responses.push([], () => Response.json({ code: "PGRST303" }, { status: 401 }), []);
+  await state().fetchCloudTasks();
+  assert.equal(await state().addTask(task), false);
+  assert.equal(state().sessionExpired, true);
+  assert.equal(state().pendingId, null);
+  assert.equal(await state().addTask(task), false);
+  await state().fetchCloudTasks();
+  assert.equal(state().sessionExpired, false);
+  assert.deepEqual(calls.map(c => c.method), ["GET", "POST", "GET"]);
+});

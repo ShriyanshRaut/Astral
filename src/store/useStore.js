@@ -73,7 +73,7 @@ export function createAccountStore(client, owner, storage) {
       const state = get();
       if (lifetime.signal.aborted || state.busy || (!load && state.syncStatus !== "synced")) return false;
       const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(20000)]);
-      set({ busy: true, refreshing: load && state.loaded, syncStatus: state.loaded ? "syncing" : "loading", error: null });
+      set({ busy: true, refreshing: load && state.loaded, sessionExpired: false, syncStatus: state.loaded ? "syncing" : "loading", error: null });
       try {
         const tasks = await operation(state.tasks, signal);
         if (lifetime.signal.aborted) return false;
@@ -82,15 +82,17 @@ export function createAccountStore(client, owner, storage) {
       } catch (error) {
         if (lifetime.signal.aborted) return false;
         const offline = globalThis.navigator?.onLine === false;
+        const expired = error?.code === "PGRST301" || error?.code === "PGRST303";
         const message = offline ? "Offline. Reconnect and reload missions."
           : error?.code === "42501" ? "Access denied. Check your account and permissions."
-          : error?.code === "PGRST301" || error?.code === "PGRST303" ? "Session expired. Sign out and reconnect."
+          : expired ? "Session expired. Retry after reconnecting or sign in again."
           : !load && (error instanceof TaskConflict || error?.code === "PGRST116")
             ? "Missions changed elsewhere. Reload to review the latest list."
           : load ? "Could not load missions. Try again."
           : "Change unconfirmed. Reload missions before trying again.";
         set({ busy: false, refreshing: false, syncStatus: offline ? "offline" : "error", error: message,
-          pendingId: load ? state.pendingId : pendingId });
+          sessionExpired: expired && !state.pendingId,
+          pendingId: load ? state.pendingId : expired ? null : pendingId });
         return false;
       }
     }
@@ -117,14 +119,14 @@ export function createAccountStore(client, owner, storage) {
     }
 
     return {
-      ...preferences(), tasks: [], busy: false, refreshing: false, loaded: false, syncStatus: "loading",
+      ...preferences(), tasks: [], sessionExpired: false, busy: false, refreshing: false, loaded: false, syncStatus: "loading",
       error: null, pendingId: null,
       setSettings: update => set(s => ({ settings: update(s.settings) })),
       setTheme: theme => set({ theme }),
       dispose() {
         lifetime.abort();
         retryInsert = null;
-        set({ tasks: [], loaded: false, busy: false, refreshing: false, syncStatus: "local", error: null, pendingId: null });
+        set({ tasks: [], sessionExpired: false, loaded: false, busy: false, refreshing: false, syncStatus: "local", error: null, pendingId: null });
       },
       fetchCloudTasks: () => run(async (_, signal) => {
         const tasks = await loadTasks(client, owner, signal);

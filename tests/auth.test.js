@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate as tick } from "node:timers/promises";
 import { createClient } from "@supabase/supabase-js";
-import { signInWithProvider, watchSession } from "../src/lib/session.js";
+import { signInWithProvider, watchSession, watchPageSession } from "../src/lib/session.js";
 
 test("every Google sign-in requests account selection without changing GitHub", async () => {
   const client = createClient("https://fixture.invalid", "local-test", {
@@ -168,5 +168,60 @@ test("a late sign-out response cannot replace a newer account's session", async 
   await pending;
   assert.equal(f.state().status, "ready");
   assert.equal(f.state().user.id, "B");
+  f.watcher.close();
+});
+
+test("history restore discards the frozen dashboard and reads the current identity once", async () => {
+  const browser = new EventTarget();
+  const listeners = [];
+  const client = { auth: {
+    initialize: async () => ({}),
+    onAuthStateChange(callback) {
+      listeners.push(callback);
+      return { data: { subscription: { unsubscribe() {} } } };
+    },
+  } };
+  let state;
+  const watcher = watchPageSession(client, value => { state = value; }, browser, fn => fn());
+  const history = type => browser.dispatchEvent(Object.assign(new Event(type), { persisted: true }));
+  await tick();
+  listeners[0]("INITIAL_SESSION", { user: { id: "A" } });
+  const old = state.store;
+  old.setState({ loaded: true, tasks: [{ text: "private" }] });
+  history("pagehide");
+  assert.equal(state.status, "checking");
+  assert.deepEqual(old.getState().tasks, []);
+  history("pageshow");
+  history("pageshow");
+  await tick();
+  assert.equal(listeners.length, 2);
+  listeners[1]("INITIAL_SESSION", { user: { id: "B" } });
+  listeners[0]("SIGNED_IN", { user: { id: "A" } });
+  assert.equal(state.user.id, "B");
+  assert.deepEqual(state.store.getState().tasks, []);
+  watcher.close();
+  history("pageshow");
+  await tick();
+  assert.equal(listeners.length, 2);
+});
+
+test("a refreshed token schedules one recovery read after expiry outside the auth callback", async () => {
+  const f = fixture();
+  await tick();
+  f.emit("INITIAL_SESSION", "A");
+  const store = f.state().store;
+  let reads = 0;
+  store.setState({ sessionExpired: true, fetchCloudTasks() {
+    reads++;
+    store.setState({ sessionExpired: false });
+  } });
+  f.emit("TOKEN_REFRESHED", "A");
+  f.emit("TOKEN_REFRESHED", "A");
+  assert.equal(reads, 0);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(reads, 1);
+  f.emit("TOKEN_REFRESHED", "A");
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(reads, 1);
   f.watcher.close();
 });
