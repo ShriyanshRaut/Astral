@@ -105,11 +105,11 @@ npm run dev
 
 ## Account behavior
 
-Supabase restores the session. Missions load when the active identity changes and after a page refresh. The app confirms inserts, completion changes and deletes with the database. After an uncertain write, use **Reload missions** to reconcile the list before repeating an action. **Clear done** removes up to 100 currently visible completed missions for the selected day. Sign out from **Settings** to end the current browser session.
+Supabase restores the session. Missions load on sign-in, after a page refresh, when you return to the tab and when your connection returns. Click the sync indicator to refresh manually. The app confirms inserts, completion changes and deletes with the database. After an uncertain write, use **Reload missions** to reconcile the list before repeating an action. **Clear done** removes up to 100 currently visible completed missions for the selected day. Sign out from **Settings** to end the current browser session.
 
 The old `flashy-todo-v4` and `astral-store-v1` lists have no reliable account ownership. They remain untouched in their original browser and origin. No automatic import runs. Preserve those local records privately until their owner can review them.
 
-The desktop app has no background offline queue or live task subscription. Reload to see changes made on another computer. See [Phase 1 verification](PHASE1.md) for the rollout checklist.
+The desktop app has no background offline queue or live task subscription. If the window stays open, click the sync indicator to check for changes made on another computer. See [Phase 1 verification](PHASE1.md) and the [Phase 2 test record](PHASE2.md).
 
 ## 🧪 Build For Production
 
@@ -187,12 +187,14 @@ src/
  │   ├── UserProfile.jsx
  │   └── SyncIndicator.jsx
  ├── lib/
+ │   ├── missionRefresh.js
  │   ├── session.js
  │   └── supabase.js
  └── store/
      └── useStore.js
 tests/
  ├── auth.test.js
+ ├── refresh.test.js
  └── store.test.js
 supabase/
  └── migrations/

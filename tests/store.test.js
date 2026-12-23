@@ -133,3 +133,40 @@ test("wrong-owner results fail closed and pagination respects server row limits"
   assert.equal(state().tasks.length, 2);
   assert.equal(calls[2].q.get("offset"), "1");
 });
+
+test("a stale single delete checks its timestamp and a reload recovers the newer version", async () => {
+  const { make, responses, calls } = fixture();
+  const state = make();
+  const newer = { ...task, completed: true, updated_at: "2026-12-24T00:00:30Z" };
+  responses.push([task], [], [newer]);
+  await state().fetchCloudTasks();
+  assert.equal(await state().deleteTask(task.id), false);
+  assert.equal(calls[1].q.get("updated_at"), "eq." + task.updated_at);
+  assert.match(state().error, /changed elsewhere/);
+  assert.equal(state().tasks[0].completed, false);
+  assert.equal(await state().deleteTask(task.id), false);
+  const load = state().fetchCloudTasks();
+  assert.equal(state().refreshing, true);
+  await load;
+  assert.equal(state().refreshing, false);
+  assert.equal(state().tasks[0].completed, true);
+  assert.deepEqual(calls.map(c => c.method), ["GET", "DELETE", "GET"]);
+});
+
+test("an uncertain insert can be reconciled by its UUID without sending it twice", async () => {
+  const { make, responses, calls } = fixture();
+  const state = make();
+  let stored;
+  responses.push([], ({ body }) => {
+    stored = body;
+    return Response.json({ message: "lost acknowledgement" }, { status: 400 });
+  }, () => Response.json([stored]));
+  await state().fetchCloudTasks();
+  assert.equal(await state().addTask(task), false);
+  assert.equal(state().pendingId, stored.id);
+  assert.equal(await state().addTask(task), false);
+  assert.equal(await state().fetchCloudTasks(), true);
+  assert.deepEqual(state().tasks.map(t => t.id), [stored.id]);
+  assert.equal(state().pendingId, null);
+  assert.deepEqual(calls.map(c => c.method), ["GET", "POST", "GET"]);
+});

@@ -3,6 +3,7 @@ import { useStore } from "zustand";
 import { supabase } from "./lib/supabase";
 import { watchSession } from "./lib/session";
 import { AuthModal } from "./components/AuthModal";
+import { watchMissionRefresh } from "./lib/missionRefresh";
 import App from "./App";
 
 function Gate({ children, retry, signOut }) {
@@ -23,6 +24,9 @@ function Dashboard({ store, user, signOut }) {
   const busy = useStore(store, s => s.busy);
   const error = useStore(store, s => s.error);
   const fetchCloudTasks = useStore(store, s => s.fetchCloudTasks);
+  useEffect(() => {
+    if (!loaded) return watchMissionRefresh(store, fetchCloudTasks);
+  }, [store, loaded, fetchCloudTasks]);
   if (!loaded) {
     return <Gate retry={!busy && error ? fetchCloudTasks : null} signOut={signOut}>{error || "Loading missions…"}</Gate>;
   }

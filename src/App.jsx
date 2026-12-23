@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 
 import { useStore } from "zustand";
+import { watchMissionRefresh } from "./lib/missionRefresh";
 import { SyncIndicator } from "./components/SyncIndicator";
 import { UserProfile } from "./components/UserProfile";
 
@@ -405,7 +406,7 @@ function WallpaperModal({ isOpen, onClose, onApply, onClear, hasCustom, t }) {
 
 export default function App({ store, user, signOut }) {
   const {
-    tasks, settings, setSettings, theme, setTheme, syncStatus, busy, error, pendingId: storePending,
+    tasks, settings, setSettings, theme, setTheme, syncStatus, busy, refreshing, error, pendingId: storePending,
     addTask: saveTask, toggleTask, deleteTask, clearCompleted, fetchCloudTasks,
   } = useStore(store);
   const wallpaperKey = "astral-wallpaper-v2:" + user.id;
@@ -562,9 +563,9 @@ export default function App({ store, user, signOut }) {
   const progress = dailyTasks.length ? Math.round(completedToday / dailyTasks.length * 100) : 0;
   const goalPct = Math.min(100, (completedToday / settings.dailyGoal) * 100);
 
-  function resetDraft() {
+  const resetDraft = useCallback(() => {
     setInput(""); setTagInput(""); setDueTime(""); setPriority("medium");
-  }
+  }, []);
 
   async function addTask() {
     const text = input.trim();
@@ -573,12 +574,14 @@ export default function App({ store, user, signOut }) {
     if (await saveTask({ text, date: selectedDate, priority, tags, dueTime })) resetDraft();
   }
 
-  async function reloadMissions() {
+  const reloadMissions = useCallback(async () => {
     const { pendingId } = store.getState();
     if (await fetchCloudTasks() && pendingId && store.getState().tasks.some(t => t.id === pendingId)) {
       resetDraft();
     }
-  }
+  }, [store, fetchCloudTasks, resetDraft]);
+
+  useEffect(() => watchMissionRefresh(store, reloadMissions), [store, reloadMissions]);
 
   const calendarDays=useMemo(()=>Array.from({length:7},(_,i)=>{ const d=new Date(); d.setDate(d.getDate()-3+i+calendarOffset); return d; }),[calendarOffset]);
   const cardTransitionGlow=isChangingTheme?t.transitionBoxShadow:undefined;
@@ -651,7 +654,7 @@ export default function App({ store, user, signOut }) {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-4 z-50">
-                  <SyncIndicator status={online ? syncStatus : "offline"} />
+                  <SyncIndicator status={online ? syncStatus : "offline"} onRefresh={reloadMissions} disabled={busy || !online} />
                   <MagneticButton onClick={()=>setAudioOn(a=>!a)} className={`rounded-full p-2 ${t.button}`}>
                     {audioOn?<Volume2 className="h-4 w-4"/>:<VolumeX className="h-4 w-4"/>}
                   </MagneticButton>
@@ -776,7 +779,7 @@ export default function App({ store, user, signOut }) {
               <div className="flex gap-3">
                 <div className="relative flex-1">
                   <Plus className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 opacity-60"/>
-                  <input disabled={busy || !!storePending} value={input} onChange={e=>setInput(e.target.value)}
+                  <input disabled={(busy && !refreshing) || !!storePending} value={input} onChange={e=>setInput(e.target.value)}
                     onKeyDown={e=>e.key==="Enter"&&addTask()} placeholder="Add a new task"
                     className={`w-full rounded-xl border py-3 pl-11 pr-4 text-sm outline-none transition-all ${t.input} cursor-none`}/>
                 </div>
@@ -786,7 +789,7 @@ export default function App({ store, user, signOut }) {
                   Add task
                 </MagneticButton>
               </div>
-              <fieldset disabled={busy || !!storePending} className="flex min-w-0 gap-2 mt-3 overflow-x-auto pb-1 no-scrollbar items-center">
+              <fieldset disabled={(busy && !refreshing) || !!storePending} className="flex min-w-0 gap-2 mt-3 overflow-x-auto pb-1 no-scrollbar items-center">
                 <PrioritySelect value={priority} onChange={setPriority} t={t}/>
                 <div className="relative">
                   <Tag className="absolute left-3 top-1/2 h-3 w-3 -translate-y-1/2 opacity-50"/>

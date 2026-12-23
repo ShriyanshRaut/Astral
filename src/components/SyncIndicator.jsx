@@ -8,12 +8,13 @@ const statuses = {
   error: [AlertTriangle, "Sync failed", "text-red-400"],
 };
 
-export function SyncIndicator({ status }) {
+export function SyncIndicator({ status, onRefresh, disabled }) {
   const [Icon, label, color] = statuses[status] ?? statuses.loading;
   return (
-    <div role="status" className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/5 border border-white/10 text-[10px] font-bold uppercase tracking-widest text-white/70 mr-2">
+    <button type="button" title="Refresh missions" disabled={disabled} onClick={onRefresh}
+      className="hover:bg-white/10 disabled:opacity-70 flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/5 border border-white/10 text-[10px] font-bold uppercase tracking-widest text-white/70 mr-2">
       <Icon className={`h-3 w-3 ${color}`} />
-      <span>{label}</span>
-    </div>
+      <span role="status">{label}</span>
+    </button>
   );
 }

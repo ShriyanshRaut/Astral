@@ -27,6 +27,8 @@ function fromRow(row, owner) {
   };
 }
 
+class TaskConflict extends Error {}
+
 function checked({ data, error }) {
   if (error) throw error;
   if (!data) throw new Error("Missing task response");
@@ -65,11 +67,11 @@ export function createAccountStore(client, owner, storage) {
       const state = get();
       if (lifetime.signal.aborted || state.busy || (!load && state.syncStatus !== "synced")) return false;
       const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(20000)]);
-      set({ busy: true, syncStatus: state.loaded ? "syncing" : "loading", error: null });
+      set({ busy: true, refreshing: load && state.loaded, syncStatus: state.loaded ? "syncing" : "loading", error: null });
       try {
         const tasks = await operation(state.tasks, signal);
         if (lifetime.signal.aborted) return false;
-        set({ tasks, loaded: true, busy: false, syncStatus: "synced", pendingId: null });
+        set({ tasks, loaded: true, busy: false, refreshing: false, syncStatus: "synced", pendingId: null });
         return true;
       } catch (error) {
         if (lifetime.signal.aborted) return false;
@@ -77,9 +79,11 @@ export function createAccountStore(client, owner, storage) {
         const message = offline ? "Offline. Reconnect and reload missions."
           : error?.code === "42501" ? "Access denied. Check your account and permissions."
           : error?.code === "PGRST301" || error?.code === "PGRST303" ? "Session expired. Sign out and reconnect."
+          : !load && (error instanceof TaskConflict || error?.code === "PGRST116")
+            ? "Missions changed elsewhere. Reload to review the latest list."
           : load ? "Could not load missions. Try again."
           : "Change unconfirmed. Reload missions before trying again.";
-        set({ busy: false, syncStatus: offline ? "offline" : "error", error: message,
+        set({ busy: false, refreshing: false, syncStatus: offline ? "offline" : "error", error: message,
           pendingId: load ? state.pendingId : pendingId });
         return false;
       }
@@ -93,23 +97,27 @@ export function createAccountStore(client, owner, storage) {
       }
       let query = client.from("tasks").delete().eq("user_id", owner).in("id", ids);
       if (date) query = query.eq("date", date).eq("completed", true);
+      if (!date && ids.length === 1) {
+        const task = tasks.find(t => t.id === ids[0]);
+        if (task.updatedAt) query = query.eq("updated_at", task.updatedAt);
+      }
       const rows = checked(await query.select("id,user_id").abortSignal(signal));
       for (const row of rows) {
         if (row.user_id !== owner || !selected.delete(row.id)) throw new Error("Unexpected deletion");
       }
-      if (selected.size) throw new Error("Some rows have changed");
+      if (selected.size) throw new TaskConflict();
       const removed = new Set(ids);
       return tasks.filter(t => !removed.has(t.id));
     }
 
     return {
-      ...preferences(), tasks: [], busy: false, loaded: false, syncStatus: "loading",
+      ...preferences(), tasks: [], busy: false, refreshing: false, loaded: false, syncStatus: "loading",
       error: null, pendingId: null,
       setSettings: update => set(s => ({ settings: update(s.settings) })),
       setTheme: theme => set({ theme }),
       dispose() {
         lifetime.abort();
-        set({ tasks: [], loaded: false, busy: false, syncStatus: "local", error: null, pendingId: null });
+        set({ tasks: [], loaded: false, busy: false, refreshing: false, syncStatus: "local", error: null, pendingId: null });
       },
       fetchCloudTasks: () => run((_, signal) => loadTasks(client, owner, signal), { load: true }),
       addTask(input) {
