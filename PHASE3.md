@@ -1,6 +1,6 @@
 # Phase 3 · Live mission updates
 
-Branch `feature/phase-3-realtime` starts at Phase 2 commit `3f97519`. Same-browser updates are enabled locally. Hosted migration and cross-device verification are pending.
+Branch `feature/phase-3-realtime` starts at Phase 2 commit `3f97519`. Same-browser updates are enabled locally. Staging broadcasts are installed and verified across browser sessions. Production rollout and physical cross-device verification are pending.
 
 ## Local behavior
 
@@ -15,7 +15,9 @@ All 39 automated tests, lint and production build passed. Vite flagged the 612.5
 
 The owner confirmed that a mission appeared in the second visible Chrome window without switching focus or refreshing. This verifies same-profile mission creation. Hosted cross-device push remains unverified.
 
-On 2026-12-24 the owner ran the read-only readiness check on production. Both RLS flags were true, both Realtime helper signatures were present, and the query found zero other permissive policies in scope and zero enabled Astral broadcast triggers. These results establish the production baseline. The owner subsequently shared the same six expected results from Astral-Staging after initialization. The owner confirmed all five [staging access checks](supabase/checks/staging_access.sql) passed. The staging bundle inserts the [bootstrap guard](supabase/staging/broadcast_guard.sql) immediately after BEGIN in the broadcast migration and appends the readiness query. The Astral-Staging result after installation showed four true flags, zero policies to review and three active Astral triggers. Live delivery tests remain pending.
+On 2026-12-24 the owner ran the read-only readiness check on production. Both RLS flags were true, both Realtime helper signatures were present, and the query found zero other permissive policies in scope and zero enabled Astral broadcast triggers. These results establish the production baseline. The owner subsequently shared the same six expected results from Astral-Staging after initialization. The owner confirmed all five [staging access checks](supabase/checks/staging_access.sql) passed. The staging bundle inserts the [bootstrap guard](supabase/staging/broadcast_guard.sql) immediately after BEGIN in the broadcast migration and appends the readiness query. The Astral-Staging result after installation showed four true flags, zero policies to review and three active Astral triggers.
+
+The owner confirmed live creation, completion and deletion between regular and Incognito windows on localhost:5174 using the same staging account without refreshing or focusing the receiving window. Separate-account isolation and hosted reconnect checks remain pending.
 
 ## Hosted rollout
 
