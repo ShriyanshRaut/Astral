@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 
 import { useStore } from "zustand";
+import { themeOrder } from "./store/useStore.js";
 import { supabase } from "./lib/supabase";
 import { watchMissionRefresh } from "./lib/missionRefresh";
 import { SyncIndicator } from "./components/SyncIndicator";
@@ -431,7 +432,7 @@ export default function App({ store, user, signOut }) {
     } catch { return null; }
   });
   const [wallpaperError, setWallpaperError] = useState("");
-  const [outgoingTheme, setOutgoingTheme] = useState("dark");
+  const [outgoingTheme, setOutgoingTheme] = useState(theme);
   const [online, setOnline] = useState(() => navigator.onLine);
 
   useEffect(() => {
@@ -682,7 +683,7 @@ export default function App({ store, user, signOut }) {
                   <div className="w-px h-6 bg-current opacity-20 mx-1"/>
 
         <div className="flex items-center gap-2 pl-2">
-          {["dark","pink","beige"].map(th=>(
+          {themeOrder.map(th=>(
             <MagneticButton
               key={th}
               onClick={()=>changeTheme(th)}

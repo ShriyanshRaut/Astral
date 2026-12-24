@@ -40,9 +40,9 @@ test("shared legacy tasks and injected preferences cannot hydrate account data",
   await state().fetchCloudTasks();
   assert.deepEqual(calls.map(c => c.method), ["GET"]);
   assert.equal(calls[0].q.get("user_id"), "eq." + owner);
-  state().setTheme("beige");
-  assert.equal(make()().theme, "beige");
-  assert.equal(make("B")().theme, "dark");
+  state().setTheme("dark");
+  assert.equal(make()().theme, "dark");
+  assert.equal(make("B")().theme, "beige");
   assert.equal(values.get("flashy-todo-v4"), "legacy");
   assert.equal(values.get("astral-store-v1"), "legacy");
   assert.deepEqual(Object.keys(JSON.parse(values.get("astral-preferences-v2:" + owner)).state).sort(), ["settings","theme"]);
