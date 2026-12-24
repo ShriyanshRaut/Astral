@@ -86,7 +86,9 @@ export function createAccountStore(client, owner, storage) {
       try {
         const tasks = await operation(state.tasks, signal);
         if (lifetime.signal.aborted) return false;
-        set({ tasks, loaded: true, busy: false, refreshing: false, syncStatus: "synced", pendingId: null });
+        set({ tasks, loaded: true,
+          writeRevision: state.writeRevision + (!load && tasks !== state.tasks ? 1 : 0),
+          busy: false, refreshing: false, syncStatus: "synced", pendingId: null });
         return true;
       } catch (error) {
         if (lifetime.signal.aborted) return false;
@@ -128,7 +130,7 @@ export function createAccountStore(client, owner, storage) {
     }
 
     return {
-      ...preferences(), tasks: [], sessionExpired: false, busy: false, refreshing: false, loaded: false, syncStatus: "loading",
+      ...preferences(), tasks: [], writeRevision: 0, liveStatus: null, sessionExpired: false, busy: false, refreshing: false, loaded: false, syncStatus: "loading",
       error: null, pendingId: null,
       setSettings: update => set(s => ({ settings: update(s.settings) })),
       setTheme: theme => set({ theme }),

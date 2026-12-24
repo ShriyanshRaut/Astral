@@ -1,0 +1,23 @@
+# Phase 3 · Live mission updates
+
+Branch `feature/phase-3-realtime` starts at Phase 2 commit `3f97519`. Same-browser updates are enabled locally. Hosted migration and cross-device verification are pending.
+
+## Local behavior
+
+- After a confirmed task write, a BroadcastChannel tells other windows in the same origin, account and browser profile to refresh. No task content travels over the channel.
+- When enabled, a private Supabase channel listens on `astral:tasks:<user id>`. A database statement emits a random change ID per affected owner, including on bulk deletion. The client remembers the last 128 IDs and ignores duplicates. It never renders a message payload as a task.
+- Signals within 250 ms share a read. An active save finishes first. Hidden tabs catch up when visible. A new subscription or reconnect requests a fresh snapshot. This approach trades a full owner-scoped read for simpler reconciliation. Echoes outside that window may cause another read.
+- Sign-out, account changes and cached navigation cancel timers and dispose subscriptions. On channel failure, retry starts at two seconds and backs off to one minute. Focus, reconnect and manual refresh still work. Live means the private channel joined. It does not prove the database trigger delivered an event.
+
+## Verification
+
+All 39 automated tests, lint and production build passed. Vite flagged the 612.52 kB minified JS bundle. Tests include a simulated Realtime schema in disposable PostgreSQL. They check the preflight, migration repeatability, account boundaries, client insert denial, grouped changes and failed delivery. Extra local checks used a loopback WebSocket server with the installed SDK and a two-window jsdom test. These verified reconnect, duplicate suppression, channel cleanup and propagation of inserts, completion, bulk clear, deletion and sign-out. No hosted data or schema changed during these tests.
+
+To check the browser path, open two visible windows in one profile with the same account and origin. Create a disposable mission in one window and watch the other without focusing it. Complete it there and verify the first window updates. Then remove only that test mission.
+
+## Hosted rollout
+
+1. Preserve the [Phase 1 backup and staging requirements](PHASE1.md). Use a separate staging project and controlled identities. Run [the read-only preflight](supabase/checks/realtime_readiness.sql). Expect four true flags, zero unrelated permissive policies and zero Astral triggers before setup. Stop for review if any prerequisite is missing or an existing policy needs review. Do not remove unrelated policies.
+2. After task ownership protections are validated, review and apply [the private broadcast migration](supabase/migrations/20261224000200_private_task_broadcast.sql) in staging. Check for three enabled triggers. The migration does not add tasks to a publication. It uses [Supabase Broadcast](https://supabase.com/docs/guides/realtime/broadcast) and [Realtime authorization](https://supabase.com/docs/guides/realtime/authorization).
+3. Configure the staging public URL and anon key and set `VITE_ASTRAL_REALTIME=true` in the staging build. Restart Vite or rebuild. Never put a service-role key in Vite. Open two different browser profiles with the same account. Wait for Live and test in both directions without changing focus. Check a second account cannot subscribe to the first account's topic. Test disconnect, reconnect, account switch, batch clearing and deletion. Confirm grants, triggers and message delivery using the hosted service.
+4. To disable client subscriptions, set the flag to false and rebuild. Database triggers remain installed until separately removed. Keep production disabled pending review and verified staging results.

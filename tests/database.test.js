@@ -123,3 +123,57 @@ test("the read-only timestamp check distinguishes an active trigger from unchang
   await db.exec("alter table public.tasks disable trigger tasks_updated_at");
   assert.equal((await inspect()).update_trigger_enabled, false);
 });
+
+test("private task broadcasts isolate owners, coalesce bulk edits and tolerate a delivery outage", async t => {
+  const db = await database(t);
+  const broadcast = sql("migrations/20261224000200_private_task_broadcast.sql");
+  await db.exec(migrate);
+  // Local stand-in for Supabase's private message table and connection topic.
+  await db.exec(`
+    create schema realtime;
+    create table realtime.messages(topic text, extension text, event text, private boolean, payload jsonb);
+    alter table realtime.messages enable row level security;
+    grant usage on schema realtime to authenticated, anon;
+    grant select, insert on realtime.messages to authenticated, anon;
+    create function realtime.topic() returns text language sql as
+      $$select current_setting('fixture.topic', true)$$;
+    create function realtime.send(jsonb,text,text,boolean) returns void language sql as
+      $$insert into realtime.messages values($3,'broadcast',$2,$4,$1)$$;
+    create policy unrelated on realtime.messages for select using(true);
+  `);
+  const readiness = async () => (await db.query(sql("checks/realtime_readiness.sql"))).rows[0];
+  assert.equal((await readiness()).policies_to_review, 1);
+  await assert.rejects(db.exec(broadcast), /Review existing Realtime policies/);
+  await db.exec("rollback; drop policy unrelated on realtime.messages");
+  await db.exec(broadcast);
+  await db.exec(broadcast);
+  assert.deepEqual(await readiness(), {
+    tasks_rls: true, messages_rls: true, can_broadcast: true, topic_helper: true,
+    policies_to_review: 0, active_astral_triggers: 3,
+  });
+  const asUser = (id, topic, query) => db.transaction(async tx => {
+    await tx.exec(id ? "set local role authenticated" : "set local role anon");
+    await tx.query("select set_config('fixture.uid',$1,true),set_config('fixture.topic',$2,true)",
+      [id ?? "", "astral:tasks:" + topic]);
+    return (await tx.query(query)).rows;
+  });
+  const read = (id, topic) => asUser(id, topic, "select * from realtime.messages");
+  await asUser(A, A, `insert into tasks(user_id,text) values ('${A}','Private'),('${A}','Private')`);
+  await asUser(A, A, "update tasks set completed=true");
+  await asUser(A, A, "delete from tasks where completed");
+  await asUser(A, A, "delete from tasks where completed");
+  const signals = await read(A, A);
+  assert.equal(signals.length, 3);
+  for (const signal of signals) {
+    assert.equal(signal.private, true);
+    assert.equal(signal.event, "changed");
+    assert.deepEqual(Object.keys(signal.payload), ["change_id"]);
+  }
+  assert.equal(new Set(signals.map(s => s.payload.change_id)).size, 3);
+  assert.deepEqual(await read(B, A), []);
+  assert.deepEqual(await read(B, B), []);
+  assert.deepEqual(await read(null, A), []);
+  await assert.rejects(asUser(B, A, "insert into realtime.messages default values"), { code: "42501" });
+  await db.exec("create or replace function realtime.send(jsonb,text,text,boolean) returns void language plpgsql as $$begin raise exception 'offline'; end$$");
+  assert.equal((await asUser(B, B, "update tasks set completed=true returning id")).length, 1);
+});

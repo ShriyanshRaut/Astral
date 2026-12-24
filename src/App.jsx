@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 
 import { useStore } from "zustand";
+import { supabase } from "./lib/supabase";
 import { watchMissionRefresh } from "./lib/missionRefresh";
 import { SyncIndicator } from "./components/SyncIndicator";
 import { UserProfile } from "./components/UserProfile";
@@ -406,7 +407,7 @@ function WallpaperModal({ isOpen, onClose, onApply, onClear, hasCustom, t }) {
 
 export default function App({ store, user, signOut }) {
   const {
-    tasks, settings, setSettings, theme, setTheme, syncStatus, busy, refreshing, error, pendingId: storePending,
+    tasks, settings, setSettings, theme, setTheme, syncStatus, liveStatus, busy, refreshing, error, pendingId: storePending,
     addTask: saveTask, toggleTask, deleteTask, clearCompleted, fetchCloudTasks,
   } = useStore(store);
   const wallpaperKey = "astral-wallpaper-v2:" + user.id;
@@ -581,7 +582,10 @@ export default function App({ store, user, signOut }) {
     }
   }, [store, fetchCloudTasks, resetDraft]);
 
-  useEffect(() => watchMissionRefresh(store, reloadMissions), [store, reloadMissions]);
+  useEffect(() => watchMissionRefresh(store, reloadMissions, window, 250, {
+    owner: user.id,
+    client: import.meta.env.VITE_ASTRAL_REALTIME === "true" ? supabase : null,
+  }), [store, reloadMissions, user.id]);
 
   const calendarDays=useMemo(()=>Array.from({length:7},(_,i)=>{ const d=new Date(); d.setDate(d.getDate()-3+i+calendarOffset); return d; }),[calendarOffset]);
   const cardTransitionGlow=isChangingTheme?t.transitionBoxShadow:undefined;
@@ -654,7 +658,7 @@ export default function App({ store, user, signOut }) {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-4 z-50">
-                  <SyncIndicator status={online ? syncStatus : "offline"} onRefresh={reloadMissions} disabled={busy || !online} />
+                  <SyncIndicator liveStatus={liveStatus} status={online ? syncStatus : "offline"} onRefresh={reloadMissions} disabled={busy || !online} />
                   <MagneticButton onClick={()=>setAudioOn(a=>!a)} className={`rounded-full p-2 ${t.button}`}>
                     {audioOn?<Volume2 className="h-4 w-4"/>:<VolumeX className="h-4 w-4"/>}
                   </MagneticButton>

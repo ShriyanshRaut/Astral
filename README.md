@@ -109,7 +109,7 @@ Supabase restores the session. Missions load on sign-in, after a page refresh, w
 
 The old `flashy-todo-v4` and `astral-store-v1` lists have no reliable account ownership. They remain untouched in their original browser and origin. No automatic import runs. Preserve those local records privately until their owner can review them.
 
-The desktop app has no background offline queue or live task subscription. If the window stays open, click the sync indicator to check for changes made on another computer. See [Phase 1 verification](PHASE1.md) and the [Phase 2 test record](PHASE2.md).
+Visible tabs in the same browser profile and origin refresh after a confirmed task change. A tab returning from the background checks again. Cross-device broadcasts require the [Phase 3 staging setup](PHASE3.md). Manual refresh stays available through the sync indicator. Writes are never queued offline. See [Phase 1 verification](PHASE1.md) and the [Phase 2 test record](PHASE2.md).
 
 ## 🧪 Build For Production
 
@@ -187,16 +187,22 @@ src/
  │   ├── UserProfile.jsx
  │   └── SyncIndicator.jsx
  ├── lib/
+ │   ├── account.js
+ │   ├── missionUpdates.js
  │   ├── missionRefresh.js
  │   ├── session.js
  │   └── supabase.js
  └── store/
      └── useStore.js
 tests/
+ ├── account.test.js
  ├── auth.test.js
+ ├── database.test.js
+ ├── realtime.test.js
  ├── refresh.test.js
  └── store.test.js
 supabase/
+ ├── checks/
  └── migrations/
 ```
 
