@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { suggestMission } from "../src/lib/smartEntry.js";
 
-const parse = input => suggestMission({ input, today: "2026-12-31", selectedDate: "2027-01-09",
+const parse = input => suggestMission({ input, now: new Date("2026-12-31T23:50:14"), today: "2026-12-31", selectedDate: "2027-01-09",
   priority: "medium", dueTime: "", tagInput: "Work" });
 
 test("smart entry previews the full draft, preserving tags and a year rollover", () => {
@@ -31,4 +31,19 @@ test("empty titles, invalid times and ambiguous dates require review", () => {
   for (const input of ["tomorrow", "Task at 26:00","Task at 13pm","Task at 8",
     "Task today tomorrow","Task next Friday","Task 2027-02-29","Task at 2pm at 3pm",
     "Task !low !high","Plain title"]) assert.ok(parse(input).error, input);
+});
+
+test("relative times use the local clock across midnight regardless of calendar selection", () => {
+  assert.deepEqual(parse("Take a break in 20 minutes #Rest !low"), {
+    text:"Take a break", date:"2027-01-01", dueTime:"00:10", priority:"low", tags:["Work","Rest"],
+  });
+  assert.equal(parse("Review in 1 hour").dueTime, "00:50");
+  assert.equal(parse("Review in 2 HRS").dueTime, "01:50");
+  assert.equal(parse("Review in 5 mins").date, "2026-12-31");
+});
+
+test("relative time requires a single positive duration without competing dates or times", () => {
+  for (const input of ["Task in 0 minutes", "Task in -2 hours", "Task in 1.5 hours",
+    "Task tomorrow in 20 minutes", "Task in 1 hour at 6pm", "Task in 5 mins in 2 hours",
+    "Task in 999999999999999 hours", "in 10 minutes"]) assert.ok(parse(input).error, input);
 });

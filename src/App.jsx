@@ -572,7 +572,7 @@ export default function App({ store, user, signOut }) {
   }, []);
 
   const suggestion = smartEntry && input.trim()
-    ? suggestMission({ input, today, selectedDate, priority, tagInput, dueTime })
+    ? suggestMission({ input, today, now, selectedDate, priority, tagInput, dueTime })
     : null;
   const draftLocked = (busy && !refreshing) || !!storePending;
 
@@ -832,7 +832,7 @@ export default function App({ store, user, signOut }) {
               </div>
               {smartEntry && (
                 <div role="status" className={`mt-3 rounded-xl border p-3 text-xs leading-relaxed break-words ${t.card}`}>
-                  {!suggestion ? "Try Study DSA tomorrow at 6pm #Study !high" : suggestion.error || (
+                  {!suggestion ? "Try “Study DSA tomorrow at 6pm #Study !high” or “Take a break in 20 minutes”." : suggestion.error || (
                     <>
                       <p className="font-semibold">{suggestion.text}</p>
                       <p>{[suggestion.date, suggestion.dueTime, suggestion.priority + " priority", ...suggestion.tags.map(label => "#" + label)].filter(Boolean).join(" · ")}</p>

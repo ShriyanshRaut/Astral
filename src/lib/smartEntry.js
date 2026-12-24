@@ -1,4 +1,4 @@
-import { shiftDay } from "./productivity.js";
+import { getLocalIsoDate, shiftDay } from "./productivity.js";
 import { distinctTags } from "./missionList.js";
 import { validSchedule } from "./schedule.js";
 
@@ -27,7 +27,7 @@ function resolveTime(match) {
 }
 
 // Only consume complete trailing instructions. Earlier words belong to the title.
-export function suggestMission({ input, today, selectedDate, priority, tagInput, dueTime }) {
+export function suggestMission({ input, today, now, selectedDate, priority, tagInput, dueTime }) {
   const words = input.trim().split(/\s+/);
   const tags = [];
   let date, time, level;
@@ -40,6 +40,17 @@ export function suggestMission({ input, today, selectedDate, priority, tagInput,
     } else if (/^!(low|medium|high|critical)$/i.test(last)) {
       if (level) return { error: "Choose one priority." };
       level = last.slice(1).toLowerCase();
+    } else if (words.at(-3)?.toLowerCase() === "in" && /^(minutes?|mins?|hours?|hrs?)$/i.test(last)) {
+      if (date || time) return { error: "Use either a relative time or a specific date and time." };
+      const amount = words.at(-2);
+      const minutes = Number(amount) * (/^h/i.test(last) ? 60 : 1);
+      if (!/^\d+$/.test(amount) || !Number.isSafeInteger(minutes) || minutes < 1) {
+        return { error: "Use a positive whole number, like in 20 minutes." };
+      }
+      const target = new Date(now.getTime() + minutes * 60000);
+      date = getLocalIsoDate(target);
+      time = target.toTimeString().slice(0, 5);
+      size = 3;
     } else if (datePhrase.test(last)) {
       if (date) return { error: "Choose one date." };
       if (/^(next|last|this)$/i.test(words.at(-2))) {
