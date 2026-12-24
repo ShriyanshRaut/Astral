@@ -98,7 +98,7 @@ test("one chime per scheduled minute, separate test sound, account-specific mute
   await send("12:10");
   await send("12:10");
   assert.equal(plays.length,1);
-  assert.equal(plays[0], "/astral-reminder.ogg");
+  assert.equal(plays[0], "/astral-reminder-double.ogg");
   testReminder(browser, () => {}, "A");
   assert.equal(plays.length,2);
   prefs.set(soundKey("A"), "off");
@@ -108,7 +108,7 @@ test("one chime per scheduled minute, separate test sound, account-specific mute
   testReminder(browser, () => {}, "B");
   assert.equal(plays.length,3);
   assert.equal(notices.length,5);
-  assert.ok(notices.every(n => n.silent));
+  assert.deepEqual(notices.map(n => n.silent), [false, true, true, true, true]);
   let error;
   browser.Audio.prototype.play = async () => { throw new Error("autoplay blocked"); };
   testReminder(browser, () => {}, "B", reason => {error = reason;});
@@ -158,6 +158,7 @@ test("gesture prepares one decoded bell and the later reminder uses it without a
           assert.equal(this.buffer, "decoded bell");
           assert.ok(when > 3);
           starts++;
+          queueMicrotask(() => this.onended());
         }};
       }
     },
@@ -170,4 +171,34 @@ test("gesture prepares one decoded bell and the later reminder uses it without a
   await notifyDue(browser,"A","14:10",() => true);
   releaseBell(browser);
   assert.deepEqual({resumes, starts, closes, requests},{resumes:1, starts:1, closes:1, requests:1});
+});
+
+test("a stalled Web Audio clock falls back to the media element before marking delivery", async () => {
+  const prefs = new Map([[preferenceKey("A"), "on"]]);
+  const events = [];
+  const browser = {
+    navigator: {},
+    localStorage: { getItem: k => prefs.get(k), setItem: (k,v) => prefs.set(k,v) },
+    Notification: class {
+      static permission = "granted";
+      constructor(title, options) { events.push(options.silent ? "silent" : "system allowed"); }
+    },
+    Audio: class { async play() { events.push("fallback"); } },
+    fetch: async () => ({ arrayBuffer: async () => new ArrayBuffer(1) }),
+    AudioContext: class {
+      state = "running";
+      currentTime = 0;
+      async decodeAudioData() { return "bell"; }
+      createBufferSource() {
+        return { connect() {}, start() { events.push("start"); }, stop() { events.push("stop"); } };
+      }
+    },
+  };
+  prepareBell(browser);
+  const delivery = notifyDue(browser, "A", "14:11", () => true);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(prefs.has("astral-played:A"), false);
+  await delivery;
+  assert.deepEqual(events, ["system allowed", "start", "stop", "fallback"]);
+  assert.equal(prefs.get("astral-played:A"), "14:11");
 });

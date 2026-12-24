@@ -13,8 +13,8 @@ export function soundEnabled(browser, owner) {
   }
 }
 
-function banner(browser, owner, options) {
-  const silent = !soundEnabled(browser, owner) || typeof browser.Audio === "function";
+function banner(browser, owner, options, test = false) {
+  const silent = !soundEnabled(browser, owner) || (test && typeof browser.Audio === "function");
   return new browser.Notification("Astral", { ...options, silent });
 }
 
@@ -69,7 +69,7 @@ export function testReminder(browser, report, owner, onSoundError) {
   try {
     const notice = banner(browser, owner, {
       body: "Test reminder from Astral.", tag: "astral-reminder-test",
-    });
+    }, true);
     if (soundEnabled(browser, owner) && typeof browser.Audio === "function") {
       prepareBell(browser);
       playBell(browser).then(played => {

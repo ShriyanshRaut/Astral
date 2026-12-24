@@ -1,6 +1,6 @@
 // One player per document. Only decode the bundled bell, never mission data.
 const players = new WeakMap();
-const file = "/astral-reminder.ogg";
+const file = "/astral-reminder-double.ogg";
 
 function player(browser) {
   if (!players.has(browser)) {
@@ -55,8 +55,22 @@ export async function playBell(browser) {
       const source = context.createBufferSource();
       source.buffer = buffer;
       source.connect(context.destination);
-      source.start(context.currentTime + 0.2);
-      return true;
+      // Scheduling a source doesn't mean the browser rendered it. If the
+      // audio clock stalls, stop this source before trying the media element.
+      const finished = await new Promise(resolve => {
+        source.start(context.currentTime + 0.2);
+        const timer = setTimeout(() => {
+          source.onended = null;
+          source.stop();
+          resolve(false);
+        }, 2500);
+        source.onended = () => {
+          clearTimeout(timer);
+          resolve(true);
+        };
+      });
+      if (players.get(browser) !== state) return false;
+      if (finished) return true;
     }
     // Keep this call synchronous with the test button click where possible.
     audio.currentTime = 0;

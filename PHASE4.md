@@ -29,6 +29,6 @@ The owner confirmed a date change across sessions. The time was unclear and no d
 
 ## Reminder sound
 
-With due reminders enabled, the Reminder sound switch defaults to On. The app plays the bundled freedesktop bell once per due minute, independently of ambient music. The browser notification stays silent to avoid double sounds. The test button uses the same bell without consuming the scheduled reminder. Sound preferences are scoped to the signed-in account and browser. Muted tabs, site autoplay restrictions and system audio settings can prevent playback.
+With due reminders enabled, the Reminder sound switch defaults to On. The app plays one amplified double ring per due minute, independently of ambient music. Scheduled notifications also allow the desktop to play its own alert, so an additional system tone is possible. Turning Reminder sound off silences both. The test button uses the same bell without consuming the scheduled reminder. Sound preferences are scoped to the signed-in account and browser. Muted tabs, site autoplay restrictions and system audio settings can prevent playback.
 
-The original bell and attribution ship together in public/astral-reminder.ogg and public/astral-reminder.LICENSE.txt.
+The original bell, edited double ring and attribution ship together in public/astral-reminder.ogg, public/astral-reminder-double.ogg and public/astral-reminder.LICENSE.txt.
