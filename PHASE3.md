@@ -15,7 +15,7 @@ All 39 automated tests, lint and production build passed. Vite flagged the 612.5
 
 The owner confirmed that a mission appeared in the second visible Chrome window without switching focus or refreshing. This verifies same-profile mission creation. Hosted cross-device push remains unverified.
 
-On 2026-12-24 the owner ran the read-only readiness check on production. Both RLS flags were true, both Realtime helper signatures were present, and the query found zero other permissive policies in scope and zero enabled Astral broadcast triggers. These results establish the production baseline. The owner subsequently shared the same six expected results from Astral-Staging after initialization. Verify the [staging access summary](supabase/checks/staging_access.sql) before enabling broadcasts. Live delivery tests remain pending.
+On 2026-12-24 the owner ran the read-only readiness check on production. Both RLS flags were true, both Realtime helper signatures were present, and the query found zero other permissive policies in scope and zero enabled Astral broadcast triggers. These results establish the production baseline. The owner subsequently shared the same six expected results from Astral-Staging after initialization. The owner confirmed all five [staging access checks](supabase/checks/staging_access.sql) passed. The staging bundle inserts the [bootstrap guard](supabase/staging/broadcast_guard.sql) immediately after BEGIN in the broadcast migration and appends the readiness query. Live delivery tests remain pending.
 
 ## Hosted rollout
 
