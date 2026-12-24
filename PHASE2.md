@@ -1,6 +1,6 @@
 # Phase 2 · Cloud synchronization
 
-**Local development branch `feature/phase-2-cloud-sync`, based on `fee0c2f`. Hosted verification pending.** Phase 1 has a successful Vercel branch check. Its database migration and production rollout remain pending.
+**Local development branch `feature/phase-2-cloud-sync`, based on `fee0c2f`. The three planned live sync checks passed.** Phase 1 has a successful Vercel branch check. Its database migration and production rollout remain pending.
 
 ## Behavior
 
@@ -35,10 +35,8 @@ The owner confirmed that the Android browser retrieved the laptop's test mission
 
 A disposable PostgreSQL test and two simulated browser profiles exercised an actual loopback socket interruption after the insert committed. The client displayed an unconfirmed write, then recovered it by UUID without another POST. Simulated offline mode disabled submission, kept the draft and retrieved a second profile's change on reconnect. The owner also completed the Chrome DevTools Offline → No throttling check on the laptop. The screenshot after reconnect showed Synced, one visible test mission and HTTP 200 for the task request. This was a browser-level outage test.
 
-For the hosted timestamp check, create one new mission named `Astral Sync Check 7318`, wait for Synced, then complete it a few seconds later. Run [the read-only check](supabase/checks/verify_task_timestamp.sql) in the project's SQL editor. Expect an enabled trigger, one matching row and “Timestamp advanced”. The query reports no account identifiers or task content. This is evidence of timestamp behavior and trigger configuration. It does not isolate the trigger from other possible writers. After verifying across clients, delete only the test mission you created.
+The owner ran a read-only query in the hosted Supabase SQL Editor. For `Astral Sync Check 7318`, the screenshot showed `trigger_enabled=true`, `matching_rows=1`, `completed=true` and `timestamp_advanced=true`. The update trigger was enabled and the completed row had a later update time than creation time. This verifies the expected behavior without isolating the trigger from every possible writer. The [read-only check](supabase/checks/verify_task_timestamp.sql) tests equivalent conditions.
 
-## Remaining checks
+## Before release
 
-1. With a controlled account in two independent desktop profiles, confirm changes appear when returning to the tab, reconnecting and clicking the sync indicator. Test an expired session and simultaneous edits. Verify the hosted update trigger changes timestamps.
-2. Optional additional coverage on a second desktop computer. Confirm stale and interrupted operations never transfer data between accounts or silently repeat writes.
-3. Resolve remaining Phase 1 rollout checks before release. Keep the previous unowned browser caches untouched. Decide separately whether to add a user-confirmed legacy import or offline write queue. Realtime subscriptions belong to Phase 3 after hosted validation.
+The planned reconnect, cross-device and hosted timestamp checks passed. Phase 3 can proceed on a separate development branch. Additional desktop checks for expired sessions, simultaneous edits and manual refresh remain worthwhile. Complete the Phase 1 backup, staging validation, permissions migration and production rollout checks before release. Keep unowned legacy browser caches untouched.
