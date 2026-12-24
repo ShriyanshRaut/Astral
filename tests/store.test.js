@@ -264,3 +264,35 @@ test("rows without timestamps still reject stale completion and deletion", async
   assert.equal(calls[3].q.get("updated_at"), "is.null");
   assert.equal(state().tasks.length, 1);
 });
+
+test("rescheduling is scoped, conditional and does not rewrite other fields", async () => {
+  const { make, responses, calls } = fixture();
+  const state = make();
+  const date = "2026-12-25";
+  responses.push([task], { ...task, date, due_time: null, updated_at: "2026-12-24T02:00:00Z" });
+  await state().fetchCloudTasks();
+  const original = state().tasks[0];
+  assert.equal(await state().rescheduleTask(original, date, "25:00"), false);
+  assert.equal(await state().rescheduleTask(original, task.date, "09:00"), true);
+  assert.equal(calls.length, 1);
+  assert.equal(await state().rescheduleTask(original, date, ""), true);
+  assert.deepEqual(calls[1].body, { date, due_time: null });
+  for (const key of ["user_id", "date", "id", "updated_at"]) assert.equal(calls[1].q.get(key), "eq." + task[key]);
+  assert.equal(calls[1].q.get("completed"), "not.is.true");
+  assert.equal(state().tasks[0].dueTime, "");
+  assert.equal(state().writeRevision, 1);
+  assert.equal(await state().rescheduleTask(original, date, "11:00"), false);
+  assert.match(state().error, /changed elsewhere/);
+  assert.equal(calls.length, 2);
+});
+
+test("stale scheduling response leaves the last confirmed date in place", async () => {
+  const { make, responses } = fixture();
+  const state = make();
+  responses.push([task], () => Response.json({ code: "PGRST116" }, {status: 406}));
+  await state().fetchCloudTasks();
+  assert.equal(await state().rescheduleTask(state().tasks[0], "2026-12-25", "10:15"), false);
+  assert.match(state().error, /changed elsewhere/);
+  assert.equal(state().tasks[0].date, task.date);
+  assert.equal(state().writeRevision, 0);
+});

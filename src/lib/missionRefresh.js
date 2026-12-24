@@ -1,3 +1,4 @@
+import { remindersEnabled } from "./reminders.js";
 import { watchMissionUpdates } from "./missionUpdates.js";
 
 // A tab can receive focus, visibilitychange and pageshow together. Coalesce
@@ -8,7 +9,9 @@ export function watchMissionRefresh(store, reload, browser = window, delay = 250
   let waiting = false;
 
   function available() {
-    return !document.hidden && navigator.onLine !== false;
+    // A background reminder must reflect remote completions and reschedules.
+    return navigator.onLine !== false && (!document.hidden ||
+      (updates?.owner && remindersEnabled(browser, updates.owner)));
   }
 
   function refresh() {

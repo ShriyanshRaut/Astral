@@ -1,3 +1,4 @@
+import { validSchedule } from "../lib/schedule.js";
 import { createStore } from "zustand/vanilla";
 import { persist, createJSONStorage } from "zustand/middleware";
 
@@ -178,6 +179,23 @@ export function createAccountStore(client, owner, storage) {
         const updated = fromRow(row, owner);
         return tasks.map(t => t.id === id ? updated : t);
       }),
+      rescheduleTask(original, date, dueTime) {
+        if (!original || !validSchedule(date, dueTime)) return Promise.resolve(false);
+        return run(async (tasks, signal) => {
+          const task = tasks.find(t => t.id === original.id);
+          if (!task || task.completed || task.updatedAt !== original.updatedAt ||
+              task.date !== original.date || task.dueTime !== original.dueTime) throw new TaskConflict();
+          if (date === task.date && dueTime === task.dueTime) return tasks;
+          const query = client.from("tasks").update({ date, due_time: dueTime || null })
+            .eq("id", task.id).eq("user_id", owner).eq("date", task.date);
+          const row = checked(await matchSnapshot(query, task).select(COLUMNS).abortSignal(signal).single());
+          const updated = fromRow(row, owner);
+          if (updated.id !== task.id || updated.date !== date || updated.dueTime !== dueTime) {
+            throw new Error("Unexpected schedule");
+          }
+          return tasks.map(t => t.id === task.id ? updated : t);
+        });
+      },
       deleteTask: id => run((tasks, signal) => remove(tasks, signal, [id])),
       clearCompleted: (date, ids) => date && run((tasks, signal) => remove(tasks, signal, ids, date)),
     };

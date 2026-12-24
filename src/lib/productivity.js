@@ -45,3 +45,15 @@ export function weekSummary(counts, selected) {
   });
   return { days, total, done, percent: total ? Math.round(100 * done / total) : 0 };
 }
+
+// These are scheduled-date statistics. Clearing a mission removes it from the totals.
+export function weekInsights(counts, week, goal) {
+  const previous = weekSummary(counts, shiftDay(week.days[0].iso, -7));
+  return {
+    remaining: week.total - week.done,
+    goalDays: week.days.filter(day => day.done >= goal).length,
+    activeDays: week.days.filter(day => day.done > 0).length,
+    previousDone: previous.done,
+    previousTotal: previous.total,
+  };
+}

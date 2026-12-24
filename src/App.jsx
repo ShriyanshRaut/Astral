@@ -12,6 +12,11 @@ import { useStore } from "zustand";
 import { supabase } from "./lib/supabase";
 import { watchMissionRefresh } from "./lib/missionRefresh";
 import { SyncIndicator } from "./components/SyncIndicator";
+import { ScheduleDialog } from "./components/ScheduleDialog";
+import { WeekInsights } from "./components/WeekInsights";
+import { ReminderSettings, ReminderDelivery } from "./components/Reminders";
+import { distinctTags, matchesTag, sortMissions } from "./lib/missionList";
+import { dueCounts } from "./lib/schedule";
 import { UserProfile } from "./components/UserProfile";
 
 import { countByDay, getLocalIsoDate, shiftDay, streakDays, weekSummary } from "./lib/productivity";
@@ -407,7 +412,7 @@ function WallpaperModal({ isOpen, onClose, onApply, onClear, hasCustom, t }) {
 export default function App({ store, user, signOut }) {
   const {
     tasks, settings, setSettings, theme, setTheme, syncStatus, liveStatus, busy, refreshing, error, pendingId: storePending,
-    addTask: saveTask, toggleTask, deleteTask, clearCompleted, fetchCloudTasks,
+    addTask: saveTask, rescheduleTask, toggleTask, deleteTask, clearCompleted, fetchCloudTasks,
   } = useStore(store);
   const wallpaperKey = "astral-wallpaper-v2:" + user.id;
   const [customTheme, setCustomTheme] = useState(() => {
@@ -437,24 +442,29 @@ export default function App({ store, user, signOut }) {
   const [dueTime, setDueTime]   = useState("");
   const [query, setQuery]       = useState("");
   const [filter, setFilter]     = useState("all");
+  const [sortOrder, setSortOrder] = useState("newest");
   const [activeTag, setActiveTag] = useState(null);
   const [selectedDate, setSelectedDate] = useState(() => getLocalIsoDate());
-  const [today, setToday] = useState(() => getLocalIsoDate());
+  const [editing, setEditing] = useState(null);
+  const [now, setNow] = useState(() => new Date());
+  const today = getLocalIsoDate(now);
+  const minute = today + "T" + now.toTimeString().slice(0, 5);
+  const { due, overdue } = useMemo(() => dueCounts(tasks, now), [tasks, now]);
   useEffect(() => {
     let timer;
     function checkDate() {
       clearTimeout(timer);
       const now = new Date();
-      setToday(getLocalIsoDate(now));
-      const midnight = new Date(now);
-      midnight.setHours(24, 0, 0, 0);
-      timer = setTimeout(checkDate, midnight - now + 100);
+      setNow(now);
+      timer = setTimeout(checkDate, 60100 - now.getSeconds() * 1000 - now.getMilliseconds());
     }
     timer = setTimeout(checkDate, 0);
     window.addEventListener("focus", checkDate);
+    document.addEventListener("visibilitychange", checkDate);
     return () => {
       clearTimeout(timer);
       window.removeEventListener("focus", checkDate);
+      document.removeEventListener("visibilitychange", checkDate);
     };
   }, []);
   function selectDay(iso) {
@@ -562,14 +572,14 @@ export default function App({ store, user, signOut }) {
   };
 
   const dailyTasks = useMemo(() => tasks.filter(t => t.date === selectedDate), [tasks, selectedDate]);
-  const uniqueTags = useMemo(() => [...new Set(dailyTasks.flatMap(t => t.tags))], [dailyTasks]);
-  const tag = uniqueTags.includes(activeTag) ? activeTag : null;
-  const filteredTasks = useMemo(() => dailyTasks.filter(task => {
+  const uniqueTags = useMemo(() => distinctTags(dailyTasks.flatMap(t => t.tags)), [dailyTasks]);
+  const tag = uniqueTags.find(label => label.toLowerCase() === activeTag?.toLowerCase()) ?? null;
+  const filteredTasks = useMemo(() => sortMissions(dailyTasks.filter(task => {
     const matches = value => value.toLowerCase().includes(query.toLowerCase());
     return (matches(task.text) || task.tags.some(matches)) &&
       (filter==="all" || (filter==="active" && !task.completed) || (filter==="done" && task.completed)) &&
-      (tag===null || task.tags.includes(tag));
-  }), [dailyTasks, query, filter, tag]);
+      matchesTag(task, tag);
+  }), sortOrder), [dailyTasks, query, filter, tag, sortOrder]);
   const completedIds = filteredTasks.filter(task => task.completed).map(task => task.id);
 
   const counts = useMemo(() => countByDay(tasks), [tasks]);
@@ -587,7 +597,7 @@ export default function App({ store, user, signOut }) {
   async function addTask() {
     const text = input.trim();
     if (!text || locked) return;
-    const tags = [...new Set(tagInput.split(",").map(t => t.trim()).filter(Boolean))];
+    const tags = distinctTags(tagInput.split(","));
     if (await saveTask({ text, date: selectedDate, priority, tags, dueTime })) resetDraft();
   }
 
@@ -603,11 +613,23 @@ export default function App({ store, user, signOut }) {
     client: import.meta.env.VITE_ASTRAL_REALTIME === "true" ? supabase : null,
   }), [store, reloadMissions, user.id]);
 
+  async function saveSchedule(task, date, time) {
+    if (!await rescheduleTask(task, date, time)) return false;
+    setEditing(null);
+    selectDay(date);
+    setFilter("all");
+    setQuery("");
+    return true;
+  }
+
   const cardTransitionGlow=isChangingTheme?t.transitionBoxShadow:undefined;
   const accentStyle=customTheme?.accentGradient?{ background:customTheme.accentGradient, color:"#fff" }:undefined;
 
   return (
     <>
+      <ReminderDelivery owner={user.id} minute={minute} due={online && syncStatus === "synced" && due > 0} />
+      {editing && <ScheduleDialog task={editing} today={today} theme={t} locked={locked}
+        close={() => setEditing(null)} save={saveSchedule}/>}
       <div className={`app-root min-h-screen overflow-hidden cursor-none flex items-center justify-center ${t.background}`}
         style={{ backgroundColor: customTheme?"transparent":t.bg }}>
         <style>{`
@@ -767,6 +789,7 @@ export default function App({ store, user, signOut }) {
                 <div className="mt-2 h-1 overflow-hidden rounded-full bg-current/10">
                   <div className={`h-full rounded-full bg-gradient-to-r transition-all ${t.progress}`} style={{width: `${week.percent}%`}} />
                 </div>
+                <WeekInsights counts={counts} week={week} goal={settings.dailyGoal} theme={t} selectDay={selectDay}/>
               </div>
 
               <div className="mt-5 grid grid-cols-3 gap-3 items-stretch">
@@ -855,20 +878,35 @@ export default function App({ store, user, signOut }) {
             className={`glass-card w-full max-w-[480px] min-w-[420px] self-stretch rounded-[1.4rem] border p-5 flex flex-col overflow-hidden ${t.card} z-40`}
             >
             <div className="mb-5">
-              <div className="flex items-center justify-between mb-4">
+              <div className="flex flex-wrap gap-2 items-center justify-between mb-4">
                 <div>
                   <h2 className="text-3xl font-black">Missions</h2>
                   <p className={`mt-1 text-sm ${t.subtle}`}>
                     {(()=>{ const[y,m,d]=selectedDate.split("-"); return new Date(y,m-1,d).toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"}); })()}
                   </p>
                 </div>
-                <div className={`rounded-full border px-4 py-2 text-sm font-bold ${t.button}`}>{filteredTasks.length} {filter === "active" ? "Active" : filter === "done" ? "Done" : "Shown"}</div>
+                <div className="flex flex-col items-end gap-2">
+                  <div className={`rounded-full border px-4 py-2 text-sm font-bold ${t.button}`}>{filteredTasks.length} {filter === "active" ? "Active" : filter === "done" ? "Done" : "Shown"}</div>
+                  <select aria-label="Sort missions" value={sortOrder} onChange={e => setSortOrder(e.target.value)}
+                    className={`text-xs rounded-xl border px-2 py-1 cursor-pointer [color-scheme:dark] ${t.input}`}>
+                    <option value="newest">Newest first</option>
+                    <option value="priority">Priority first</option>
+                    <option value="time">Earliest time</option>
+                  </select>
+                </div>
               </div>
               {error && (
                 <div role="alert" className="mb-3 rounded-xl border border-red-300/30 bg-red-500/10 p-3 text-sm">
                   {error}
                   <button disabled={busy || !online} onClick={reloadMissions} className="ml-2 underline">Reload missions</button>
                 </div>
+              )}
+              {(due > 0 || overdue > 0) && (
+                <button className={`mb-3 w-full flex items-center gap-2 rounded-xl p-3 text-xs font-semibold ${t.button}`}
+                  onClick={() => { selectDay(today); setFilter("active"); setQuery(""); }}>
+                  <Clock size={15}/> Today · {[due && due+" due now", overdue && overdue+" past due"].filter(Boolean).join(" · ")}
+                  <ChevronRight className="ml-auto" size={14}/>
+                </button>
               )}
               {wallpaperError && <p role="alert" className="mb-3 text-sm">{wallpaperError}</p>}
               {uniqueTags.length>0 && (
@@ -919,11 +957,15 @@ export default function App({ store, user, signOut }) {
                     </div>
 
                     <h3 className="text-3xl font-black tracking-tight">
-                        No active protocols.
+                        {dailyTasks.length ? "No matching missions" : "No active protocols."}
                     </h3>
 
                     <p className={`mt-3 text-sm ${t.subtle}`}>
-                      Your mission queue is currently empty.
+                      {dailyTasks.length ? (
+                        <button type="button" className="underline" onClick={() => {
+                          setFilter("all"); setQuery(""); setActiveTag(null);
+                        }}>Clear search and filters</button>
+                      ) : "Your mission queue is currently empty."}
                     </p>
 
                     </div>
@@ -953,7 +995,7 @@ export default function App({ store, user, signOut }) {
                               <AlertCircle className="w-2.5 h-2.5"/> {task.priority}
                             </span>
                           )}
-                          {task.tags?.map(tg=>(
+                          {distinctTags(task.tags).map(tg=>(
                             <span key={tg} className={`flex items-center gap-1 px-2 py-0.5 rounded border text-[9px] font-bold uppercase tracking-wider ${t.button}`}>
                               <Tag className="w-2.5 h-2.5"/> {tg}
                             </span>
@@ -965,8 +1007,14 @@ export default function App({ store, user, signOut }) {
                           )}
                         </div>
                       </div>
+                      {!task.completed && (
+                        <MagneticButton title="Reschedule mission" disabled={locked} strength={0.2}
+                          onClick={() => setEditing(task)} className={`rounded-xl p-2.5 ${t.button}`}>
+                          <CalendarDays className="h-4 w-4"/>
+                        </MagneticButton>
+                      )}
                       <MagneticButton title="Delete task" disabled={locked} strength={0.4} onClick={()=>deleteTask(task.id)}
-                        className={`rounded-xl p-2.5 transition-all opacity-0 group-hover:opacity-100 hover:bg-red-500/20 hover:text-red-400 hover:border-red-500/30 ${t.button}`}>
+                        className={`rounded-xl p-2.5 transition-all opacity-0 focus-visible:opacity-100 group-hover:opacity-100 hover:bg-red-500/20 hover:text-red-400 hover:border-red-500/30 ${t.button}`}>
                         <Trash2 className="h-4 w-4"/>
                       </MagneticButton>
                     </motion.div>
@@ -988,6 +1036,7 @@ export default function App({ store, user, signOut }) {
                 <h2 className="text-2xl font-black mb-8 flex items-center gap-3"><Settings className="w-6 h-6 text-cyan-400"/> System Config</h2>
                 <div className="space-y-6">
                   <UserProfile user={user} signOut={signOut} buttonClass={t.button} />
+                  <ReminderSettings owner={user.id} theme={t}/>
                   <div>
                     <label className={`text-xs font-bold uppercase tracking-widest mb-2 flex items-center gap-2 ${t.subtle}`}><User className="w-4 h-4"/> Operator Designation</label>
                     <input type="text" value={settings.userName} onChange={e=>setSettings(p=>({...p,userName:e.target.value}))}

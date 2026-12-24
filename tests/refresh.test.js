@@ -79,3 +79,23 @@ test("closing a session clears queued work and disconnects old listeners", async
   await wait(5);
   assert.equal(g.reads(), 0);
 });
+
+test("background refresh follows reminder consent for the active account", async t => {
+  const browser = Object.assign(new EventTarget(), {
+    document: Object.assign(new EventTarget(), { hidden: true }),
+    navigator: { onLine: true }, Notification: { permission:"granted" },
+    localStorage: {getItem: key => key === "astral-reminders:A" ? "on" : null},
+  });
+  const reads = [];
+  for (const owner of ["A","B"]) {
+    const store = createStore(() => ({ loaded:true, busy:false }));
+    t.after(watchMissionRefresh(store, () => reads.push(owner), browser, 0, {owner}));
+  }
+  browser.dispatchEvent(new Event("online"));
+  await wait(10);
+  assert.deepEqual(reads, ["A"]);
+  browser.Notification.permission = "denied";
+  browser.dispatchEvent(new Event("online"));
+  await wait(10);
+  assert.deepEqual(reads, ["A"]);
+});
