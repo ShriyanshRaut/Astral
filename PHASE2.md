@@ -27,14 +27,18 @@ Additional tests used a production-mode bundle, simulated desktop tabs in jsdom,
 
 The owner saw missions created in each window appear in both while using Google and GitHub. Settings now lists linked providers and has an expandable Account ID. Matching IDs confirm the windows share one Astral account. The provider names alone do not establish identity. Whether the windows used separate browser profiles and whether changes appeared without refocusing remains unconfirmed.
 
+## Cross-device verification
+
+The owner confirmed that the Android browser retrieved the laptop's test mission and that completion changes synced both ways between the laptop and phone. USB forwarding served the same Phase 2 build to each browser. This verifies cross-device sync with hosted data. Immediate background delivery and a second desktop computer were not tested. The phone was used only as a test client.
+
 ## Outage rehearsal and hosted check
 
-A disposable PostgreSQL test and two simulated browser profiles exercised an actual loopback socket interruption after the insert committed. The client displayed an unconfirmed write, then recovered it by UUID without another POST. Simulated offline mode disabled submission, kept the draft and retrieved a second profile's change on reconnect. The browser connectivity signals were simulated, so the live network check remains separate.
+A disposable PostgreSQL test and two simulated browser profiles exercised an actual loopback socket interruption after the insert committed. The client displayed an unconfirmed write, then recovered it by UUID without another POST. Simulated offline mode disabled submission, kept the draft and retrieved a second profile's change on reconnect. The owner also completed the Chrome DevTools Offline → No throttling check on the laptop. The screenshot after reconnect showed Synced, one visible test mission and HTTP 200 for the task request. This was a browser-level outage test.
 
 For the hosted timestamp check, create one new mission named `Astral Sync Check 7318`, wait for Synced, then complete it a few seconds later. Run [the read-only check](supabase/checks/verify_task_timestamp.sql) in the project's SQL editor. Expect an enabled trigger, one matching row and “Timestamp advanced”. The query reports no account identifiers or task content. This is evidence of timestamp behavior and trigger configuration. It does not isolate the trigger from other possible writers. After verifying across clients, delete only the test mission you created.
 
 ## Remaining checks
 
 1. With a controlled account in two independent desktop profiles, confirm changes appear when returning to the tab, reconnecting and clicking the sync indicator. Test an expired session and simultaneous edits. Verify the hosted update trigger changes timestamps.
-2. Check behavior across two desktop computers. Confirm stale and interrupted operations never transfer data between accounts or silently repeat writes.
+2. Optional additional coverage on a second desktop computer. Confirm stale and interrupted operations never transfer data between accounts or silently repeat writes.
 3. Resolve remaining Phase 1 rollout checks before release. Keep the previous unowned browser caches untouched. Decide separately whether to add a user-confirmed legacy import or offline write queue. Realtime subscriptions belong to Phase 3 after hosted validation.
