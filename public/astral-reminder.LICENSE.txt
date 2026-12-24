@@ -5,5 +5,5 @@ Source: https://people.freedesktop.org/~mccann/dist/
 License: Creative Commons Attribution 3.0 Unported
 https://creativecommons.org/licenses/by/3.0/
 
-astral-reminder-double.ogg is an Astral edit of the same CC BY 3.0 bell.
-The original recording was amplified and repeated with a short pause.
+astral-reminder-single.ogg is an Astral edit of the same CC BY 3.0 bell.
+The original recording was amplified and given a short silent lead-in.

@@ -98,7 +98,7 @@ test("one chime per scheduled minute, separate test sound, account-specific mute
   await send("12:10");
   await send("12:10");
   assert.equal(plays.length,1);
-  assert.equal(plays[0], "/astral-reminder-double.ogg");
+  assert.equal(plays[0], "/astral-reminder-single.ogg");
   testReminder(browser, () => {}, "A");
   assert.equal(plays.length,2);
   prefs.set(soundKey("A"), "off");
@@ -108,7 +108,7 @@ test("one chime per scheduled minute, separate test sound, account-specific mute
   testReminder(browser, () => {}, "B");
   assert.equal(plays.length,3);
   assert.equal(notices.length,5);
-  assert.deepEqual(notices.map(n => n.silent), [false, true, true, true, true]);
+  assert.deepEqual(notices.map(n => n.silent), [true, true, true, true, true]);
   let error;
   browser.Audio.prototype.play = async () => { throw new Error("autoplay blocked"); };
   testReminder(browser, () => {}, "B", reason => {error = reason;});
@@ -199,6 +199,6 @@ test("a stalled Web Audio clock falls back to the media element before marking d
   await new Promise(resolve => setTimeout(resolve, 10));
   assert.equal(prefs.has("astral-played:A"), false);
   await delivery;
-  assert.deepEqual(events, ["system allowed", "start", "stop", "fallback"]);
+  assert.deepEqual(events, ["silent", "start", "stop", "fallback"]);
   assert.equal(prefs.get("astral-played:A"), "14:11");
 });

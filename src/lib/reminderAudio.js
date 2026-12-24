@@ -1,6 +1,6 @@
 // One player per document. Only decode the bundled bell, never mission data.
 const players = new WeakMap();
-const file = "/astral-reminder-double.ogg";
+const file = "/astral-reminder-single.ogg";
 
 function player(browser) {
   if (!players.has(browser)) {
