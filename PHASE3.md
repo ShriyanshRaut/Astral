@@ -1,6 +1,6 @@
 # Phase 3 · Live mission updates
 
-Branch `feature/phase-3-realtime` starts at Phase 2 commit `3f97519`. Same-browser updates are enabled locally. Staging broadcasts are installed and verified across browser sessions. Production rollout and physical cross-device verification are pending.
+Branch `feature/phase-3-realtime` starts at Phase 2 commit `3f97519`. Same-browser updates are enabled locally. Staging broadcasts are installed and verified across browser sessions. Physical cross-device verification passed on staging. Production rollout is pending.
 
 ## Local behavior
 
@@ -13,11 +13,13 @@ Branch `feature/phase-3-realtime` starts at Phase 2 commit `3f97519`. Same-brows
 
 All 39 automated tests, lint and production build passed. Vite flagged the 612.52 kB minified JS bundle. Tests include a simulated Realtime schema in disposable PostgreSQL. They check the preflight, migration repeatability, account boundaries, client insert denial, grouped changes and failed delivery. Extra local checks used a loopback WebSocket server with the installed SDK and a two-window jsdom test. These verified reconnect, duplicate suppression, channel cleanup and propagation of inserts, completion, bulk clear, deletion and sign-out. No hosted data or schema changed during these tests.
 
-The owner confirmed that a mission appeared in the second visible Chrome window without switching focus or refreshing. This verifies same-profile mission creation. Hosted cross-device push remains unverified.
+The owner confirmed that a mission appeared in the second visible Chrome window without switching focus or refreshing. This verifies same-profile mission creation.
 
 On 2026-12-24 the owner ran the read-only readiness check on production. Both RLS flags were true, both Realtime helper signatures were present, and the query found zero other permissive policies in scope and zero enabled Astral broadcast triggers. These results establish the production baseline. The owner subsequently shared the same six expected results from Astral-Staging after initialization. The owner confirmed all five [staging access checks](supabase/checks/staging_access.sql) passed. The staging bundle inserts the [bootstrap guard](supabase/staging/broadcast_guard.sql) immediately after BEGIN in the broadcast migration and appends the readiness query. The Astral-Staging result after installation showed four true flags, zero policies to review and three active Astral triggers.
 
-The owner confirmed live creation, completion and deletion between regular and Incognito windows on localhost:5174 using the same staging account without refreshing or focusing the receiving window. The owner also confirmed that two distinct staging accounts each displayed only their own mission after refresh with both windows Live. This checks visible mission isolation. The owner confirmed that after going offline and reconnecting, the missed mission appeared once without a reload, both windows displayed Synced and Live, and a subsequent mission synced. Direct private channel authorization and physical cross-device delivery remain unverified.
+The owner confirmed live creation, completion and deletion between regular and Incognito windows on localhost:5174 using the same staging account without refreshing or focusing the receiving window. The owner also confirmed that two distinct staging accounts each displayed only their own mission after refresh with both windows Live. This checks visible mission isolation. The owner confirmed that after going offline and reconnecting, the missed mission appeared once without a reload, both windows displayed Synced and Live, and a subsequent mission synced. Direct verification that the hosted service denies a different account access to the private channel remains pending.
+
+The owner confirmed all four laptop and Android checks on staging with the same account and no manual refresh. A mission created on the laptop appeared on Android, completion on Android synced to the laptop, deletion on the laptop removed it from Android, and a mission created on Android appeared on the laptop.
 
 ## Hosted rollout
 
