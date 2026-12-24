@@ -1,0 +1,47 @@
+export function getLocalIsoDate(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+}
+
+// Local noon keeps calendar arithmetic away from most daylight saving transitions.
+export function shiftDay(iso, days) {
+  const date = new Date(iso + "T12:00:00");
+  date.setDate(date.getDate() + days);
+  return getLocalIsoDate(date);
+}
+
+export function countByDay(tasks) {
+  const counts = new Map();
+  for (const task of tasks) {
+    if (!task.date) continue;
+    const day = counts.get(task.date) ?? { total: 0, done: 0 };
+    day.total++;
+    if (task.completed) day.done++;
+    counts.set(task.date, day);
+  }
+  return counts;
+}
+
+export function streakDays(counts, today, forgiving) {
+  let date = today;
+  if (forgiving && !counts.get(date)?.done) date = shiftDay(date, -1);
+  let streak = 0;
+  while (counts.get(date)?.done) {
+    streak++;
+    date = shiftDay(date, -1);
+  }
+  return streak;
+}
+
+export function weekSummary(counts, selected) {
+  const weekday = new Date(selected + "T12:00:00").getDay();
+  const monday = shiftDay(selected, -((weekday + 6) % 7));
+  let total = 0, done = 0;
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const iso = shiftDay(monday, index);
+    const stats = counts.get(iso) ?? { total: 0, done: 0 };
+    total += stats.total;
+    done += stats.done;
+    return { iso, date: new Date(iso + "T12:00:00"), ...stats };
+  });
+  return { days, total, done, percent: total ? Math.round(100 * done / total) : 0 };
+}

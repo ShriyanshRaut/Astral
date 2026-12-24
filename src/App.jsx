@@ -14,9 +14,8 @@ import { watchMissionRefresh } from "./lib/missionRefresh";
 import { SyncIndicator } from "./components/SyncIndicator";
 import { UserProfile } from "./components/UserProfile";
 
-function getLocalIsoDate(d = new Date()) {
-  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
-}
+import { countByDay, getLocalIsoDate, shiftDay, streakDays, weekSummary } from "./lib/productivity";
+
 const AUDIO_TRACKS = [
   { name: "Lo-Fi Study",   url: "https://cdn.pixabay.com/audio/2022/05/27/audio_1808fbf07a.mp3" },
   { name: "Chill Beats",   url: "https://cdn.pixabay.com/audio/2026/03/24/audio_cff6ecc835.mp3" },
@@ -440,7 +439,28 @@ export default function App({ store, user, signOut }) {
   const [filter, setFilter]     = useState("all");
   const [activeTag, setActiveTag] = useState(null);
   const [selectedDate, setSelectedDate] = useState(() => getLocalIsoDate());
-  const [calendarOffset, setCalendarOffset] = useState(0);
+  const [today, setToday] = useState(() => getLocalIsoDate());
+  useEffect(() => {
+    let timer;
+    function checkDate() {
+      clearTimeout(timer);
+      const now = new Date();
+      setToday(getLocalIsoDate(now));
+      const midnight = new Date(now);
+      midnight.setHours(24, 0, 0, 0);
+      timer = setTimeout(checkDate, midnight - now + 100);
+    }
+    timer = setTimeout(checkDate, 0);
+    window.addEventListener("focus", checkDate);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("focus", checkDate);
+    };
+  }, []);
+  function selectDay(iso) {
+    setSelectedDate(iso);
+    setActiveTag(null);
+  }
   const [audioOn, setAudioOn]   = useState(false);
   const [trackIndex, setTrackIndex] = useState(0);
   const [isChangingTheme, setIsChangingTheme] = useState(false);
@@ -552,17 +572,13 @@ export default function App({ store, user, signOut }) {
   }), [dailyTasks, query, filter, tag]);
   const completedIds = filteredTasks.filter(task => task.completed).map(task => task.id);
 
-  const currentStreak=useMemo(()=>{
-    let count=0, d=new Date();
-    const tiso=getLocalIsoDate(d);
-    if(settings.forgivingStreak && !tasks.some(tk=>tk.date===tiso&&tk.completed)) d.setDate(d.getDate()-1);
-    while(true){ const iso=getLocalIsoDate(d); if(tasks.some(tk=>tk.date===iso&&tk.completed)){ count++; d.setDate(d.getDate()-1); } else break; }
-    return count;
-  },[tasks,settings.forgivingStreak]);
-
-  const completedToday = dailyTasks.filter(t => t.completed).length;
-  const progress = dailyTasks.length ? Math.round(completedToday / dailyTasks.length * 100) : 0;
-  const goalPct = Math.min(100, (completedToday / settings.dailyGoal) * 100);
+  const counts = useMemo(() => countByDay(tasks), [tasks]);
+  const week = useMemo(() => weekSummary(counts, selectedDate), [counts, selectedDate]);
+  const currentStreak = useMemo(() => streakDays(counts, today, settings.forgivingStreak),
+    [counts, today, settings.forgivingStreak]);
+  const completedOnDate = counts.get(selectedDate)?.done ?? 0;
+  const progress = dailyTasks.length ? Math.round(completedOnDate / dailyTasks.length * 100) : 0;
+  const goalPct = Math.min(100, (completedOnDate / settings.dailyGoal) * 100);
 
   const resetDraft = useCallback(() => {
     setInput(""); setTagInput(""); setDueTime(""); setPriority("medium");
@@ -587,7 +603,6 @@ export default function App({ store, user, signOut }) {
     client: import.meta.env.VITE_ASTRAL_REALTIME === "true" ? supabase : null,
   }), [store, reloadMissions, user.id]);
 
-  const calendarDays=useMemo(()=>Array.from({length:7},(_,i)=>{ const d=new Date(); d.setDate(d.getDate()-3+i+calendarOffset); return d; }),[calendarOffset]);
   const cardTransitionGlow=isChangingTheme?t.transitionBoxShadow:undefined;
   const accentStyle=customTheme?.accentGradient?{ background:customTheme.accentGradient, color:"#fff" }:undefined;
 
@@ -721,20 +736,19 @@ export default function App({ store, user, signOut }) {
                 <div className="mb-5 flex items-center justify-between">
                   <div>
                     <div className="flex items-center gap-2 text-xl font-semibold"><CalendarDays className="h-5 w-5"/> Orbit calendar</div>
-                    <p className={`mt-1 text-sm ${t.subtle}`}>Daily mission queues.</p>
+                    <p className={`mt-1 text-sm ${t.subtle}`}>{week.days[0].date.toLocaleDateString("en-US",{month:"short",day:"numeric"})} – {week.days[6].date.toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})}</p>
                   </div>
                   <div className="flex gap-2">
-                    <MagneticButton onClick={()=>setCalendarOffset(p=>p-7)} className={`rounded-xl p-3 ${t.button}`}><ChevronLeft className="h-4 w-4"/></MagneticButton>
-                    <MagneticButton onClick={()=>setCalendarOffset(p=>p+7)} className={`rounded-xl p-3 ${t.button}`}><ChevronRight className="h-4 w-4"/></MagneticButton>
+                    <MagneticButton onClick={()=>selectDay(today)} className={`rounded-xl px-3 text-xs ${t.button}`}>Today</MagneticButton>
+                    <MagneticButton title="Previous week" onClick={()=>selectDay(shiftDay(selectedDate,-7))} className={`rounded-xl p-3 ${t.button}`}><ChevronLeft className="h-4 w-4"/></MagneticButton>
+                    <MagneticButton title="Next week" onClick={()=>selectDay(shiftDay(selectedDate,7))} className={`rounded-xl p-3 ${t.button}`}><ChevronRight className="h-4 w-4"/></MagneticButton>
                   </div>
                 </div>
                 <div className="grid grid-cols-7 gap-2">
-                  {calendarDays.map(day=>{
-                    const iso=getLocalIsoDate(day);
+                  {week.days.map(({iso, date: day, total: dayTasks, done})=>{
                     const isActive=iso===selectedDate;
-                    const dayTasks=tasks.filter(tk=>tk.date===iso).length;
                     return (
-                      <MagneticButton key={iso} onClick={()=>{setSelectedDate(iso);setActiveTag(null);}} strength={0.2}
+                      <MagneticButton key={iso} title={`${iso} · ${done} of ${dayTasks} completed`} onClick={()=>selectDay(iso)} strength={0.2}
                         className={`rounded-[1rem] border p-3 transition-all duration-300 ${isActive?t.activeCalendar:t.button}`}
                         style={isActive&&customTheme?{ background:"rgba(255,255,255,0.2)", borderColor:"rgba(255,255,255,0.5)", boxShadow:`0 0 20px ${t.glowColor}` }:undefined}>
                         <div className="text-[10px] uppercase tracking-[0.2em] opacity-60">{day.toLocaleDateString("en-US",{weekday:"short"})}</div>
@@ -746,6 +760,13 @@ export default function App({ store, user, signOut }) {
                     );
                   })}
                 </div>
+                <div className="mt-4 flex items-center justify-between gap-3 text-xs" aria-live="polite">
+                  <span className={t.subtle}>Week progress</span>
+                  <span className="font-semibold tabular-nums">{week.total ? `${week.done} of ${week.total} done · ${week.percent}%` : "No missions scheduled"}</span>
+                </div>
+                <div className="mt-2 h-1 overflow-hidden rounded-full bg-current/10">
+                  <div className={`h-full rounded-full bg-gradient-to-r transition-all ${t.progress}`} style={{width: `${week.percent}%`}} />
+                </div>
               </div>
 
               <div className="mt-5 grid grid-cols-3 gap-3 items-stretch">
@@ -755,7 +776,7 @@ export default function App({ store, user, signOut }) {
                     <Target className="w-3.5 h-3.5"/> Daily Target
                   </div>
                   <div className="text-3xl font-black leading-none">
-                    {completedToday} <span className="text-xl font-medium opacity-40">/ {settings.dailyGoal}</span>
+                    {completedOnDate} <span className="text-xl font-medium opacity-40">/ {settings.dailyGoal}</span>
                   </div>
                   <div className="w-full bg-black/30 h-1.5 rounded-full mt-4 overflow-hidden relative">
                     <motion.div initial={{ width:0 }} animate={{ width:`${goalPct}%` }}
@@ -769,7 +790,7 @@ export default function App({ store, user, signOut }) {
                     <Flame className="w-3.5 h-3.5 text-orange-400"/> Current Streak
                   </div>
                   <div className="text-3xl font-black leading-none text-transparent bg-clip-text bg-gradient-to-r from-orange-400 to-red-500">
-                    {currentStreak} <span className="text-xl font-medium text-white/40">Days</span>
+                    {currentStreak} <span className="text-xl font-medium text-white/40">{currentStreak === 1 ? "Day" : "Days"}</span>
                   </div>
                 </GlowCard>
                 <div className={`glass-card rounded-[1.2rem] border p-2 flex items-center justify-center overflow-hidden ${t.card}`}>
