@@ -33,3 +33,7 @@ For a brand-new staging project only, run [empty project setup](supabase/staging
 ## Local staging sign-in
 
 Use a dedicated worktree with the staging URL and publishable key in the ignored .env.staging.local file, following .env.example with VITE_ASTRAL_REALTIME=true. Run `npm run dev -- --mode staging --host localhost --port 5174 --strictPort`. Only the staging dev server shows email/password login for a confirmed test user. The staging Auth settings reported email enabled and both OAuth providers disabled. Keep credentials out of logs and Git. Test delivery across separate profiles to exclude same-profile BroadcastChannel updates.
+
+### Check private channel access
+
+While signed in on the laptop, open [the staging check](http://localhost:5174/staging-check.html) in a separate tab. The page verifies the current user, joins and leaves the owner's private channel, then requests a channel with a random unrelated UUID. It sends no broadcasts and fetches no missions. A pass requires an explicit authorization denial and the same verified user at the end. The random topic checks the non-owner rule without using another person's identifier. A timeout or network error is inconclusive. If the unrelated join succeeds, keep production broadcasts disabled and inspect the Realtime policies. The page is excluded from the production build.
