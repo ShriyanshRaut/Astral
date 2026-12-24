@@ -16,6 +16,7 @@ import { ScheduleDialog } from "./components/ScheduleDialog";
 import { WeekInsights } from "./components/WeekInsights";
 import { ReminderSettings, ReminderDelivery } from "./components/Reminders";
 import { distinctTags, matchesTag, sortMissions } from "./lib/missionList";
+import { suggestMission } from "./lib/smartEntry";
 import { dueCounts } from "./lib/schedule";
 import { UserProfile } from "./components/UserProfile";
 
@@ -445,6 +446,7 @@ export default function App({ store, user, signOut }) {
   const [sortOrder, setSortOrder] = useState("newest");
   const [activeTag, setActiveTag] = useState(null);
   const [selectedDate, setSelectedDate] = useState(() => getLocalIsoDate());
+  const [smartEntry, setSmartEntry] = useState(false);
   const [editing, setEditing] = useState(null);
   const [now, setNow] = useState(() => new Date());
   const today = getLocalIsoDate(now);
@@ -594,7 +596,22 @@ export default function App({ store, user, signOut }) {
     setInput(""); setTagInput(""); setDueTime(""); setPriority("medium");
   }, []);
 
+  const suggestion = smartEntry && input.trim()
+    ? suggestMission({ input, today, selectedDate, priority, tagInput, dueTime })
+    : null;
+  const draftLocked = (busy && !refreshing) || !!storePending;
+
   async function addTask() {
+    if (smartEntry) {
+      if (!suggestion || suggestion.error || draftLocked) return;
+      setInput(suggestion.text);
+      setPriority(suggestion.priority);
+      setTagInput(suggestion.tags.join(", "));
+      setDueTime(suggestion.dueTime);
+      selectDay(suggestion.date);
+      setSmartEntry(false);
+      return;
+    }
     const text = input.trim();
     if (!text || locked) return;
     const tags = distinctTags(tagInput.split(","));
@@ -824,20 +841,40 @@ export default function App({ store, user, signOut }) {
 
             <GlowCard glowColor={t.cardHoverGlow} transitionGlow={cardTransitionGlow}
               className={`glass-card rounded-[1.4rem] border p-5 ${t.card} z-50`}>
+              <div className="mb-3 flex items-center justify-between gap-2 flex-wrap">
+                <span className={`text-xs ${t.subtle}`}>New mission · {selectedDate}</span>
+                <button type="button" aria-pressed={smartEntry} disabled={draftLocked}
+                  onClick={() => setSmartEntry(value => !value)}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${smartEntry ? t.activeCalendar : t.button}`}>
+                  <Sparkles size={14}/> Smart entry {smartEntry && "· On"}
+                </button>
+              </div>
               <div className="flex gap-3">
-                <div className="relative flex-1">
+                <div className="relative min-w-0 flex-1">
                   <Plus className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 opacity-60"/>
-                  <input disabled={(busy && !refreshing) || !!storePending} value={input} onChange={e=>setInput(e.target.value)}
-                    onKeyDown={e=>e.key==="Enter"&&addTask()} placeholder="Add a new task"
+                  <input aria-label="Mission title" disabled={draftLocked} value={input} onChange={e=>setInput(e.target.value)}
+                    onKeyDown={e=>{ if (e.key==="Enter" && !e.repeat && !e.nativeEvent.isComposing) addTask(); }}
+                    placeholder={smartEntry ? "Study DSA tomorrow at 6pm #Study !high" : "Add a new task"}
                     className={`w-full rounded-xl border py-3 pl-11 pr-4 text-sm outline-none transition-all ${t.input} cursor-none`}/>
                 </div>
-                <MagneticButton disabled={locked} onClick={addTask}
+                <MagneticButton disabled={smartEntry ? draftLocked || !suggestion || !!suggestion.error : locked} onClick={addTask}
                   className={`rounded-xl px-6 py-3 text-sm font-bold transition-all ${customTheme?"text-white":"bg-gradient-to-r "+t.accent+" "+t.accentText}`}
                   style={accentStyle}>
-                  Add task
+                  {smartEntry ? "Apply fields" : "Add task"}
                 </MagneticButton>
               </div>
-              <fieldset disabled={(busy && !refreshing) || !!storePending} className="flex min-w-0 gap-2 mt-3 overflow-x-auto pb-1 no-scrollbar items-center">
+              {smartEntry && (
+                <div role="status" className={`mt-3 rounded-xl border p-3 text-xs leading-relaxed break-words ${t.card}`}>
+                  {!suggestion ? "Try Study DSA tomorrow at 6pm #Study !high" : suggestion.error || (
+                    <>
+                      <p className="font-semibold">{suggestion.text}</p>
+                      <p>{[suggestion.date, suggestion.dueTime, suggestion.priority + " priority", ...suggestion.tags.map(label => "#" + label)].filter(Boolean).join(" · ")}</p>
+                    </>
+                  )}
+                  <p className={`mt-1 ${t.subtle}`}>Apply fills the form. Review it, then choose Add task to save.</p>
+                </div>
+              )}
+              <fieldset disabled={draftLocked} className="flex min-w-0 gap-2 mt-3 overflow-x-auto pb-1 no-scrollbar items-center">
                 <PrioritySelect value={priority} onChange={setPriority} t={t}/>
                 <div className="relative">
                   <Tag className="absolute left-3 top-1/2 h-3 w-3 -translate-y-1/2 opacity-50"/>

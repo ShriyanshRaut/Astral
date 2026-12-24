@@ -1,0 +1,14 @@
+# Phase 5 · Smart entry
+
+The first increment adds an optional browser-side parser. It runs locally with no model, new service, schema change or network request. The existing Supabase task write handles saving.
+
+1. Turn on **Smart entry** above the new mission field.
+2. Type `Study DSA tomorrow at 6pm #Study !high`.
+3. Review the suggested title, date, priority, time and tags. **Apply fields** or Enter fills the draft and switches back to ordinary entry.
+4. Adjust the fields or calendar as needed, then choose **Add task** to save. Ordinary entry preserves the text you type.
+
+Use trailing instructions separated by spaces. Dates can be today, tomorrow, a full weekday name or YYYY-MM-DD. Weekdays mean the next occurrence after today. Date and time follow the browser's local clock. Omitting a date keeps the selected calendar date. Times take the form `at 6pm`, `at 6:30 pm` or `at 18:30`. Priorities are !low, !medium, !high and !critical. Tags such as #Work and #Deep-focus merge with the tag field. Numeric references such as #1 stay in the title.
+
+This parser handles a limited grammar. Check the preview for unrecognized text. It does not interpret recurring schedules or arbitrary sentences.
+
+Local checks passed for parsing, draft-only application, a single simulated save and plain-text entry. A live staging save and the Phase 4 checks in PHASE4.md remain open.
