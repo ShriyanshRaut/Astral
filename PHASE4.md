@@ -26,3 +26,9 @@ Local branch `feature/phase-4-productivity` builds on Phase 3 commit `437d6b2`. 
 The owner confirmed a date change across sessions. The time was unclear and no desktop notification was confirmed. Mission cards now show a due time or “No time set” below the title. The schedule dialog offers “In 2 minutes” using the local clock. Settings shows browser permission status and an immediate test when reminders are on. This test does not count as a scheduled notification.
 
 57 tests, lint and the fixture build passed. Two simulated windows verified time display, the shortcut, and mock notification delivery. Live time sync and Ubuntu banner delivery still need confirmation.
+
+## Reminder sound
+
+With due reminders enabled, the Reminder sound switch defaults to On. The app plays the bundled freedesktop bell once per due minute, independently of ambient music. The browser notification stays silent to avoid double sounds. The test button uses the same bell without consuming the scheduled reminder. Sound preferences are scoped to the signed-in account and browser. Muted tabs, site autoplay restrictions and system audio settings can prevent playback.
+
+The original bell and attribution ship together in public/astral-reminder.ogg and public/astral-reminder.LICENSE.txt.

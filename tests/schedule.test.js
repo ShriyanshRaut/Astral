@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { validSchedule, dueCounts } from "../src/lib/schedule.js";
-import { notifyDue, preferenceKey, testReminder, permissionStatus } from "../src/lib/reminders.js";
+import { notifyDue, preferenceKey, soundKey, testReminder, permissionStatus } from "../src/lib/reminders.js";
 import { countByDay, weekSummary, weekInsights } from "../src/lib/productivity.js";
 
 test("calendar validation and today's local minute ignore completed and undated tasks", () => {
@@ -43,7 +43,7 @@ test("reminders require opt-in, permission and active account, deduplicated by l
   browser.Notification.permission = "denied";
   assert.equal(await send("12:02"), false);
   assert.equal(messages.length, 2);
-  assert.equal(messages[0].options.silent,true);
+  assert.equal(messages[0].options.silent,false);
   browser.localStorage.getItem = () => { throw Error("disabled"); };
   browser.Notification.permission = "granted";
   assert.equal(await send("12:03"),false);
@@ -75,4 +75,43 @@ test("test notifications report permission and delivery without claiming a banne
   assert.equal(events.at(-1), "failed");
   testReminder({Notification:{permission:"granted", requestPermission() {}}}, report);
   assert.equal(events.at(-1), "failed");
+});
+
+test("one chime per scheduled minute, separate test sound, account-specific mute", async () => {
+  const prefs = new Map([[preferenceKey("A"),"on"]]);
+  const plays = [], notices = [];
+  const browser = {
+    localStorage:{getItem:k => prefs.get(k), setItem:(k,v) => prefs.set(k,v)},
+    navigator:{},
+    Notification: class {
+      static permission = "granted";
+      static requestPermission() {}
+      constructor(title, options) { notices.push(options); }
+    },
+    Audio: class {
+      constructor(src) { this.src = src; }
+      async play() { plays.push(this.src); }
+    },
+  };
+  const send = minute => notifyDue(browser, "A", minute, () => true);
+  await send("12:10");
+  await send("12:10");
+  assert.equal(plays.length,1);
+  assert.equal(plays[0], "/astral-reminder.ogg");
+  testReminder(browser, () => {}, "A");
+  assert.equal(plays.length,2);
+  prefs.set(soundKey("A"), "off");
+  await send("12:11");
+  testReminder(browser, () => {}, "A");
+  assert.equal(plays.length,2);
+  testReminder(browser, () => {}, "B");
+  assert.equal(plays.length,3);
+  assert.equal(notices.length,5);
+  assert.ok(notices.every(n => n.silent));
+  let error;
+  browser.Audio = class { async play() { throw new Error("autoplay blocked"); } };
+  testReminder(browser, () => {}, "B", reason => {error = reason;});
+  await Promise.resolve();
+  assert.match(error, /Unmute/);
+  assert.equal(notices.length,6);
 });

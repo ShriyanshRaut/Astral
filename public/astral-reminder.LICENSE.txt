@@ -1,0 +1,6 @@
+Astral reminder bell (astral-reminder.ogg)
+Unmodified bell.oga from the freedesktop sound theme distributed with Ubuntu.
+Copyright Dr. Richard Boulanger et al.
+Source: https://people.freedesktop.org/~mccann/dist/
+License: Creative Commons Attribution 3.0 Unported
+https://creativecommons.org/licenses/by/3.0/
