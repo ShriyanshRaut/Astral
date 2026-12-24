@@ -24,6 +24,7 @@ const CURSOR = {
 };
 
 export function AuthModal({ initialError = null }) {
+  const staging = import.meta.env.DEV && import.meta.env.MODE === "staging";
   const [loading, setLoading] = useState(null);
   const [error, setError]     = useState(initialError);
 
@@ -148,6 +149,36 @@ export function AuthModal({ initialError = null }) {
             <div className="flex-1 h-px bg-white/10" />
           </div>
 
+          {staging ? (
+            <form className="space-y-3 cursor-auto text-white" onSubmit={async event => {
+              event.preventDefault();
+              if (loading) return;
+              const fields = new FormData(event.currentTarget);
+              setLoading("email");
+              setError(null);
+              try {
+                const result = await supabase.auth.signInWithPassword({
+                  email: fields.get("email").trim(),
+                  password: fields.get("password"),
+                });
+                if (result.error) throw result.error;
+              } catch {
+                setError("Check your staging account, password and connection.");
+                setLoading(null);
+              }
+            }}>
+              <p className="text-center text-sm text-cyan-200">Astral-Staging · Test accounts only</p>
+              <label className="block text-sm">Email
+                <input className="mt-1 w-full rounded-xl bg-white/10 p-3" name="email" type="email" autoComplete="username" required />
+              </label>
+              <label className="block text-sm">Password
+                <input className="mt-1 w-full rounded-xl bg-white/10 p-3" name="password" type="password" autoComplete="current-password" required />
+              </label>
+              <button type="submit" disabled={!!loading} className="w-full rounded-xl bg-violet-600 p-3 disabled:opacity-50">
+                {loading ? "Signing in…" : "Sign in to staging"}
+              </button>
+            </form>
+          ) : (
           <div className="space-y-3">
             <AuthButton
               label="Continue with Google"
@@ -164,6 +195,7 @@ export function AuthModal({ initialError = null }) {
               disabled={!!loading}
             />
           </div>
+          )}
 
           <AnimatePresence>
             {error && (
