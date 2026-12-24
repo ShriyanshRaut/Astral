@@ -1,20 +1,52 @@
 import { useEffect, useState } from "react";
+import { prepareBell, releaseBell } from "../lib/reminderAudio";
 import { Bell } from "lucide-react";
 import { soundEnabled, soundKey, preferenceKey, remindersEnabled, notifyDue, permissionStatus, testReminder } from "../lib/reminders";
 
 export function ReminderDelivery({ owner, minute, due }) {
+  const [blockedMinute, setBlockedMinute] = useState(null);
+  useEffect(() => {
+    const unlock = () => {
+      if (remindersEnabled(window, owner) && soundEnabled(window, owner)) prepareBell(window);
+    };
+    window.addEventListener("click", unlock);
+    window.addEventListener("keydown", unlock);
+    window.addEventListener("astral-reminders", unlock);
+    return () => {
+      window.removeEventListener("click", unlock);
+      window.removeEventListener("keydown", unlock);
+      window.removeEventListener("astral-reminders", unlock);
+      releaseBell(window);
+    };
+  }, [owner]);
+
   useEffect(() => {
     if (!due) return;
     let active = true;
-    const check = () => notifyDue(window, owner, minute, () => active);
+    const check = () => notifyDue(window, owner, minute, () => active,
+      played => setBlockedMinute(played ? null : minute));
+    const otherTab = event => {
+      if (event.key === "astral-played:" + owner && event.newValue === minute) setBlockedMinute(null);
+    };
     check();
     window.addEventListener("astral-reminders", check);
+    window.addEventListener("storage", otherTab);
     return () => {
       active = false;
       window.removeEventListener("astral-reminders", check);
+      window.removeEventListener("storage", otherTab);
     };
   }, [owner, due, minute]);
-  return null;
+  if (!due || blockedMinute !== minute) return null;
+  return (
+    <div role="status" className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[99991] rounded-xl bg-slate-900 text-white px-4 py-3 shadow-lg">
+      Reminder sound couldn’t play.{" "}
+      <button className="underline" onClick={() => {
+        prepareBell(window);
+        window.dispatchEvent(new Event("astral-reminders"));
+      }}>Retry sound</button>
+    </div>
+  );
 }
 
 const guidance = {
@@ -55,6 +87,8 @@ export function ReminderSettings({ owner, theme }) {
   function toggleSound() {
     try {
       localStorage.setItem(soundKey(owner), sound ? "off" : "on");
+      if (!sound) prepareBell(window);
+      else releaseBell(window);
       setSound(!sound);
       setSoundError("");
     } catch {
@@ -71,6 +105,7 @@ export function ReminderSettings({ owner, theme }) {
         setPermission(permissionStatus(window));
         return;
       }
+      if (enabled) releaseBell(window);
       localStorage.setItem(preferenceKey(owner), enabled ? "off" : "on");
       setEnabled(remindersEnabled(window, owner));
       window.dispatchEvent(new Event("astral-reminders"));

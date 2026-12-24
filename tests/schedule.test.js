@@ -1,3 +1,4 @@
+import { prepareBell, releaseBell } from "../src/lib/reminderAudio.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { validSchedule, dueCounts } from "../src/lib/schedule.js";
@@ -109,9 +110,64 @@ test("one chime per scheduled minute, separate test sound, account-specific mute
   assert.equal(notices.length,5);
   assert.ok(notices.every(n => n.silent));
   let error;
-  browser.Audio = class { async play() { throw new Error("autoplay blocked"); } };
+  browser.Audio.prototype.play = async () => { throw new Error("autoplay blocked"); };
   testReminder(browser, () => {}, "B", reason => {error = reason;});
-  await Promise.resolve();
+  await new Promise(resolve => setTimeout(resolve, 0));
   assert.match(error, /Unmute/);
   assert.equal(notices.length,6);
+});
+
+test("blocked tab leaves the scheduled bell available for a second tab without another banner", async () => {
+  const prefs = new Map([[preferenceKey("A"),"on"]]);
+  let banners = 0, bells = 0, chain = Promise.resolve();
+  const shared = {
+    navigator:{locks:{request(key, fn) { chain = chain.then(fn); return chain; }}},
+    localStorage:{getItem:key => prefs.get(key), setItem:(key,value) => prefs.set(key,value)},
+    Notification: class {
+      static permission = "granted";
+      constructor() { banners++; }
+    },
+  };
+  const blocked = {...shared, Audio: class { async play() { throw new Error("blocked"); } }};
+  const ready = {...shared, Audio: class { async play() { bells++; } }};
+  const results = [];
+  const send = tab => notifyDue(tab, "A", "15:00", () => true, result => results.push(result));
+  await Promise.all([send(blocked), send(ready), send(ready)]);
+  assert.deepEqual(results,[false,true]);
+  assert.equal(banners,1);
+  assert.equal(bells,1);
+});
+
+test("gesture prepares one decoded bell and the later reminder uses it without another click", async () => {
+  let resumes = 0, starts = 0, closes = 0, requests = 0;
+  const prefs = new Map([[preferenceKey("A"),"on"]]);
+  const browser = {
+    navigator:{},
+    localStorage:{getItem:key => prefs.get(key), setItem:(key,value) => prefs.set(key,value)},
+    Notification: class { static permission = "granted"; },
+    Audio: class { pause() {} play() { throw Error("media playback requires a click"); } },
+    fetch: async () => { requests++; return {arrayBuffer:async () => new ArrayBuffer(1)}; },
+    AudioContext: class {
+      state = "suspended";
+      currentTime = 3;
+      async resume(){this.state="running"; resumes++;}
+      async close(){closes++;}
+      async decodeAudioData(){return "decoded bell";}
+      createBufferSource(){
+        return { connect(){}, start(when) {
+          assert.equal(this.buffer, "decoded bell");
+          assert.ok(when > 3);
+          starts++;
+        }};
+      }
+    },
+  };
+  prepareBell(browser);
+  prepareBell(browser);
+  await new Promise(resolve => setTimeout(resolve, 25));
+  assert.equal(starts,0);
+  await notifyDue(browser,"A","14:10",() => true);
+  await notifyDue(browser,"A","14:10",() => true);
+  releaseBell(browser);
+  assert.deepEqual({resumes, starts, closes, requests},{resumes:1, starts:1, closes:1, requests:1});
 });

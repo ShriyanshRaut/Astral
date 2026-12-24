@@ -1,3 +1,5 @@
+import { playBell, prepareBell } from "./reminderAudio.js";
+
 // Browser preferences only. Keep mission text and task IDs out of notifications and storage.
 export const preferenceKey = owner => "astral-reminders:" + owner;
 
@@ -11,22 +13,9 @@ export function soundEnabled(browser, owner) {
   }
 }
 
-function deliverReminder(browser, owner, options, onSoundError) {
-  const audible = soundEnabled(browser, owner);
-  const canPlay = audible && typeof browser.Audio === "function";
-  // Suppress duplicate system sounds when Astral plays its own chime.
-  const notice = new browser.Notification("Astral", { ...options, silent: !audible || canPlay });
-  if (canPlay) {
-    const failed = () => onSoundError?.("Sound could not play. Unmute this tab, allow site audio and try again.");
-    try {
-      const audio = new browser.Audio("/astral-reminder.ogg");
-      audio.volume = 0.7;
-      audio.play().catch(failed);
-    } catch {
-      failed();
-    }
-  }
-  return notice;
+function banner(browser, owner, options) {
+  const silent = !soundEnabled(browser, owner) || typeof browser.Audio === "function";
+  return new browser.Notification("Astral", { ...options, silent });
 }
 
 export function remindersEnabled(browser, owner) {
@@ -38,22 +27,30 @@ export function remindersEnabled(browser, owner) {
   }
 }
 
-export async function notifyDue(browser, owner, minute, active) {
+export async function notifyDue(browser, owner, minute, active, report = () => {}) {
   const key = "astral-notified:" + owner;
-  function deliver() {
+  const playedKey = "astral-played:" + owner;
+  async function deliver() {
     if (!active() || !remindersEnabled(browser, owner)) return false;
-    if (browser.localStorage.getItem(key) === minute) return false;
-    deliverReminder(browser, owner, {
-      body: "You have missions due now.", tag: key + minute,
-    });
-    browser.localStorage.setItem(key, minute);
-    return true;
+    const storage = browser.localStorage;
+    const first = storage.getItem(key) !== minute;
+    if (first) {
+      banner(browser, owner, { body: "You have missions due now.", tag: key + minute });
+      storage.setItem(key, minute);
+    }
+    // A tab denied playback must not suppress an unlocked tab's chime.
+    if (soundEnabled(browser, owner) && typeof browser.Audio === "function" &&
+        storage.getItem(playedKey) !== minute) {
+      const played = await playBell(browser);
+      if (played) storage.setItem(playedKey, minute);
+      if (active()) report(played);
+    }
+    return first;
   }
   try {
-    // Serialize same-profile tabs when Web Locks is available.
     return browser.navigator.locks
       ? await browser.navigator.locks.request(key, deliver)
-      : deliver();
+      : await deliver();
   } catch {
     return false;
   }
@@ -70,9 +67,15 @@ export function testReminder(browser, report, owner, onSoundError) {
     return;
   }
   try {
-    const notice = deliverReminder(browser, owner, {
+    const notice = banner(browser, owner, {
       body: "Test reminder from Astral.", tag: "astral-reminder-test",
-    }, onSoundError);
+    });
+    if (soundEnabled(browser, owner) && typeof browser.Audio === "function") {
+      prepareBell(browser);
+      playBell(browser).then(played => {
+        if (!played) onSoundError?.("Sound could not play. Unmute this tab and allow site audio.");
+      });
+    }
     report("requested");
     notice.onshow = () => report("shown");
     notice.onerror = () => report("failed");
