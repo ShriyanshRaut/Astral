@@ -13,7 +13,7 @@ Branch `feature/phase-3-realtime` starts at Phase 2 commit `3f97519`. Same-brows
 
 All 39 automated tests, lint and production build passed. Vite flagged the 612.52 kB minified JS bundle. Tests include a simulated Realtime schema in disposable PostgreSQL. They check the preflight, migration repeatability, account boundaries, client insert denial, grouped changes and failed delivery. Extra local checks used a loopback WebSocket server with the installed SDK and a two-window jsdom test. These verified reconnect, duplicate suppression, channel cleanup and propagation of inserts, completion, bulk clear, deletion and sign-out. No hosted data or schema changed during these tests.
 
-To check the browser path, open two visible windows in one profile with the same account and origin. Create a disposable mission in one window and watch the other without focusing it. Complete it there and verify the first window updates. Then remove only that test mission.
+The owner confirmed that a mission appeared in the second visible Chrome window without switching focus or refreshing. This verifies same-profile mission creation. Hosted cross-device push remains unverified.
 
 ## Hosted rollout
 
