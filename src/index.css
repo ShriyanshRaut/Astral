@@ -28,3 +28,27 @@ body:has(.app-root.reduced-effects) [style*="backdrop-filter"] {
 body:has(.app-root.reduced-effects) :is(.astral-panel, #priority-dropdown) {
   background-color: #151622;
 }
+
+/* The browser positions the dot independently of the animation frame loop. */
+.cursor-none,
+.app-root:not(.reduced-effects) button:enabled {
+  cursor: url("./assets/cursor.svg") 16 16, auto;
+}
+
+/* Built-in themes already use soft gradients. Avoid sampling moving layers
+   through every panel, mission, and button. Keep blur on outer photo panels. */
+.dashboard-panels [class*="backdrop-blur"] {
+  backdrop-filter: none;
+}
+.dashboard-panels.has-wallpaper > .glass-card,
+.dashboard-panels.has-wallpaper > div > .glass-card {
+  backdrop-filter: blur(10px);
+  background-color: rgba(12, 15, 26, 0.36);
+}
+.panel-highlight {
+  opacity: 0;
+  transition: opacity 180ms ease-out;
+}
+.glow-panel:hover > .panel-highlight {
+  opacity: 1;
+}

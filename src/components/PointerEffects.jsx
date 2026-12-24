@@ -4,12 +4,12 @@ import { watchPointer } from "../lib/pointerMotion";
 
 export function PointerEffects({ theme, custom = false, wallpaper, reduced = false }) {
   const primary = useRef(null), secondary = useRef(null);
-  const glow = useRef(null), ring = useRef(null), dot = useRef(null);
+  const glow = useRef(null), ring = useRef(null);
   useLayoutEffect(() => {
     if (reduced) return;
     return watchPointer(window, {
       primary: primary.current, secondary: secondary.current,
-      glow: glow.current, ring: ring.current, dot: dot.current,
+      glow: glow.current, ring: ring.current,
       wallpaper: wallpaper?.current,
     });
   }, [custom, reduced, wallpaper]);
@@ -35,8 +35,6 @@ export function PointerEffects({ theme, custom = false, wallpaper, reduced = fal
             style={{ ...front, background: `radial-gradient(closest-side,${theme.glowColor},${theme.glowColor2} 40%,transparent)` }}/>
           <div ref={ring} aria-hidden="true" className="pointer-events-none fixed left-0 top-0 h-16 w-16 -ml-8 -mt-8 rounded-full"
             style={{ ...front, border: `1px solid ${theme.ringColor}`, boxShadow: theme.ringBoxShadow }}/>
-          <div ref={dot} aria-hidden="true" className="pointer-events-none fixed left-0 top-0 h-3 w-3 -ml-1.5 -mt-1.5 rounded-full bg-white"
-            style={{ ...front, boxShadow: theme.dotShadow }}/>
         </>, document.body
       )}
     </>

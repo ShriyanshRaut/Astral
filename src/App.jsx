@@ -43,7 +43,6 @@ const themes = {
     gradBlob1: "rgba(91,33,182,0.18)", gradBlob2: "rgba(6,182,212,0.10)",
     particleColor: "#a78bfa", ringColor: "rgba(167,139,250,0.7)",
     glowColor: "rgba(139,92,246,0.25)", glowColor2: "rgba(109,40,217,0.12)",
-    dotShadow: "0 0 20px rgba(255,255,255,0.95),0 0 40px rgba(139,92,246,0.7),0 0 70px rgba(109,40,217,0.4)",
     ringBoxShadow: "0 0 45px rgba(139,92,246,0.55),inset 0 0 12px rgba(109,40,217,0.2)",
     background: "bg-[#030712] text-white",
     card: "border-white/10 bg-white/[0.06] text-white shadow-[0_20px_60px_rgba(0,0,0,0.4)] backdrop-blur-md",
@@ -61,7 +60,6 @@ const themes = {
     gradBlob1: "rgba(255,0,128,0.18)", gradBlob2: "rgba(236,72,153,0.12)",
     particleColor: "#f472b6", ringColor: "rgba(244,114,182,0.75)",
     glowColor: "rgba(236,72,153,0.25)", glowColor2: "rgba(217,70,239,0.12)",
-    dotShadow: "0 0 20px rgba(255,255,255,0.95),0 0 40px rgba(236,72,153,0.7),0 0 70px rgba(217,70,239,0.4)",
     ringBoxShadow: "0 0 45px rgba(236,72,153,0.55),inset 0 0 12px rgba(217,70,239,0.2)",
     background: "bg-[#14040f] text-pink-50",
     card: "border-pink-300/10 bg-pink-200/[0.06] text-pink-50 shadow-[0_20px_60px_rgba(0,0,0,0.4)] backdrop-blur-md",
@@ -79,7 +77,6 @@ const themes = {
     gradBlob1: "rgba(180,130,60,0.22)", gradBlob2: "rgba(140,95,30,0.15)",
     particleColor: "#d4a94f", ringColor: "rgba(184,133,42,0.65)",
     glowColor: "rgba(200,150,50,0.35)", glowColor2: "rgba(180,130,40,0.18)",
-    dotShadow: "0 0 10px rgba(160,100,20,0.6),0 0 22px rgba(212,169,79,0.4)",
     ringBoxShadow: "0 0 18px rgba(180,120,30,0.35),inset 0 0 8px rgba(212,169,79,0.15)",
     background: "bg-[#1a1208] text-[#f0e6d0]",
     card: "border-[#c8a96a]/20 bg-[#2e2010]/70 text-[#f0e6d0] shadow-[0_20px_50px_rgba(0,0,0,0.45)] backdrop-blur-md",
@@ -107,7 +104,6 @@ function buildCustomTheme(imageUrl, palette) {
     particleColor: hex(p),
     ringColor: rgba(p,0.75),
     glowColor: rgba(p,0.35), glowColor2: rgba(p,0.15),
-    dotShadow: `0 0 20px rgba(255,255,255,0.95),0 0 40px ${rgba(p,0.7)},0 0 70px ${rgba(s,0.4)}`,
     ringBoxShadow: `0 0 45px ${rgba(p,0.55)},inset 0 0 12px ${rgba(s,0.2)}`,
     background: "text-white",
     card: "border-white/15 bg-white/[0.03] text-white shadow-[0_20px_60px_rgba(0,0,0,0.55)] backdrop-blur-2xl",
@@ -152,7 +148,7 @@ function extractPalette(imgEl) {
   });
 }
 
-const PARTICLES = Array.from({ length: 38 }, () => ({
+const PARTICLES = Array.from({ length: 24 }, () => ({
   left:`${Math.random()*100}%`, top:`${Math.random()*100}%`,
   size:`${Math.random()*3+1}px`, duration:`${Math.random()*15+10}s`,
   delay:`-${Math.random()*10}s`, opacity:Math.random()*0.6+0.15, glow:Math.random()*6+3,
@@ -203,18 +199,31 @@ const ReducedEffects = createContext(false);
 
 function MagneticButton({ children, className, onClick, strength=0.35, title, style, disabled }) {
   const reduced = useContext(ReducedEffects);
-  const ref = useRef(null);
-  const x = useSpring(0,{stiffness:200,damping:18});
-  const y = useSpring(0,{stiffness:200,damping:18});
-  const onMove = useCallback((e) => {
-    if (!ref.current) return;
-    const rect = ref.current.getBoundingClientRect();
-    x.set((e.clientX-rect.left-rect.width/2)*strength);
-    y.set((e.clientY-rect.top-rect.height/2)*strength);
-  },[x,y,strength]);
-  const onLeave = useCallback(()=>{ x.set(0); y.set(0); },[x,y]);
+  const center = useRef(null);
+  const x = useSpring(0,{stiffness:250,damping:24});
+  const y = useSpring(0,{stiffness:250,damping:24});
+  function onMove(e) {
+    // Measure the resting center once per hover. Measuring the moving button
+    // on every event forces layout and feeds its own translation back into it.
+    if (!center.current || center.current.scrollY !== window.scrollY) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      center.current = {
+        scrollY: window.scrollY,
+        x: rect.left + rect.width/2 - x.get(),
+        y: rect.top + rect.height/2 - y.get(),
+      };
+    }
+    x.set((e.clientX - center.current.x) * strength);
+    y.set((e.clientY - center.current.y) * strength);
+  }
+  function onLeave() {
+    center.current = null;
+    x.set(0);
+    y.set(0);
+  }
   return (
-    <motion.button ref={ref} style={{x,y,...style}} onMouseMove={reduced ? undefined : onMove}
+    <motion.button style={{x,y,...style,transitionProperty:"color, background-color, border-color, opacity"}}
+      onMouseMove={reduced ? undefined : onMove}
       onMouseLeave={onLeave} onClick={onClick} className={className}
       whileTap={{ scale:0.96 }} title={title} disabled={disabled}>
       {children}
@@ -223,18 +232,14 @@ function MagneticButton({ children, className, onClick, strength=0.35, title, st
 }
 
 function GlowCard({ children, className, glowColor, transitionGlow, style }) {
-  const [hovered, setHovered] = useState(false);
-  const boxShadow = transitionGlow || (hovered
-    ? `0 0 0 1px ${glowColor},0 0 30px ${glowColor},0 20px 60px rgba(0,0,0,0.4)`
-    : undefined);
   return (
-    <div className={`relative transition-all duration-300 ${className}`}
-      onMouseEnter={()=>setHovered(true)} onMouseLeave={()=>setHovered(false)}
-      style={{ boxShadow, ...style }}>
-      {(hovered || transitionGlow) && (
-        <div className="pointer-events-none absolute inset-0 rounded-[inherit] z-0"
-          style={{ background:`radial-gradient(circle at 50% 0%,${glowColor} 0%,transparent 70%)` }} />
-      )}
+    <div className={`relative glow-panel ${className}`} style={style}>
+      <div aria-hidden="true" className="panel-highlight pointer-events-none absolute inset-0 rounded-[inherit]"
+        style={{
+          opacity: transitionGlow ? 1 : undefined,
+          boxShadow: transitionGlow || `0 0 0 1px ${glowColor},0 0 30px ${glowColor}`,
+          background: `radial-gradient(circle at 50% 0%,${glowColor} 0%,transparent 70%)`,
+        }}/>
       <div className="relative z-10">{children}</div>
     </div>
   );
@@ -622,7 +627,6 @@ export default function App({ store, user, signOut }) {
                 backgroundImage:`url(${customTheme.wallpaperUrl})`,
                 backgroundSize:"cover", backgroundPosition:"center",
                 transform: settings.reducedEffects ? "none" : "scale(1.06)",
-                transition:"transform 0.1s linear",
                 willChange:settings.reducedEffects ? "auto" : "transform",
               }} />
             <div className="pointer-events-none fixed inset-0 z-[1]"
@@ -637,7 +641,7 @@ export default function App({ store, user, signOut }) {
           </div>
         )}
 
-        <div className="flex w-full max-w-[1380px] items-stretch gap-6 px-5 py-5 scale-[0.95] origin-top relative z-10">
+        <div className={`dashboard-panels ${customTheme ? "has-wallpaper" : ""} flex w-full max-w-[1380px] items-stretch gap-6 px-5 py-5 scale-[0.95] origin-top relative z-10`}>
 
           <div className="min-w-0 flex-1 flex flex-col gap-5">
             <GlowCard glowColor={t.cardHoverGlow} transitionGlow={cardTransitionGlow}
@@ -892,7 +896,7 @@ export default function App({ store, user, signOut }) {
                     className={`rounded-[1.8rem] border border-dashed p-10 text-center ${t.card}`}
                   >
                     <div className="flex flex-col items-center justify-center py-8">
-    
+
                       <div
                         className="mb-6 flex h-20 w-20 items-center justify-center rounded-[1.6rem]"
                         style={
@@ -937,7 +941,7 @@ export default function App({ store, user, signOut }) {
                     <motion.div key={task.id} layout
                       initial={{ opacity:0,y:12,scale:0.97 }} animate={{ opacity:1,y:0,scale:1 }}
                       exit={{ opacity:0,x:24,scale:0.95 }} transition={{ duration:0.28 }}
-                      className={`group flex items-start gap-4 rounded-[1.1rem] border p-4 transition-all hover:-translate-y-0.5 ${task.completed?"border-emerald-400/20 bg-emerald-400/5":t.card}`}>
+                      className={`group flex items-start gap-4 rounded-[1.1rem] border p-4 transition-colors ${task.completed?"border-emerald-400/20 bg-emerald-400/5":t.card}`}>
                       <MagneticButton title={task.completed ? "Reopen task" : "Complete task"} disabled={locked} strength={0.4} onClick={()=>toggleTask(task.id)}
                         className={`mt-0.5 flex shrink-0 h-7 w-7 items-center justify-center rounded-full border transition-all ${task.completed?"border-emerald-400 bg-emerald-400 text-white shadow-[0_0_15px_rgba(52,211,153,0.4)]":t.button}`}>
                         <AnimatePresence>

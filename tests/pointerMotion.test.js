@@ -10,7 +10,7 @@ function fixture() {
     requestAnimationFrame(fn) { pending.set(id, fn); return id++; },
     cancelAnimationFrame(key) { pending.delete(key); },
   });
-  const layers = Object.fromEntries(["primary","secondary","wallpaper","dot","glow","ring"]
+  const layers = Object.fromEntries(["primary","secondary","wallpaper","glow","ring"]
     .map(key => [key, { style: {} }]));
   const stop = watchPointer(browser, layers);
   function tick() {
@@ -32,7 +32,7 @@ test("pointer batches bursts, moves the wallpaper once per frame and sleeps at r
   assert.equal(pending.size,1);
   assert.equal(layers.wallpaper.style.transform,undefined);
   tick();
-  assert.equal(layers.dot.style.transform,"translate3d(750px,125px,0)");
+  assert.equal(layers.ring.style.transform,"translate3d(750px,125px,0)");
   assert.equal(layers.wallpaper.style.transform,"translate3d(6px,-6px,0) scale(1.06)");
   assert.equal(layers.secondary.style.transform,"translate3d(-250px,125px,0)");
   assert.equal(pending.size,0);
@@ -41,7 +41,7 @@ test("pointer batches bursts, moves the wallpaper once per frame and sleeps at r
   assert.equal(pending.size,1);
   for (let i=0;i<150 && pending.size;i++) tick();
   assert.equal(pending.size,0);
-  assert.equal(layers.ring.style.transform,layers.dot.style.transform);
+  assert.equal(layers.ring.style.transform,"translate3d(10px,25px,0)");
   move(10,25);
   assert.equal(pending.size,0);
   stop();

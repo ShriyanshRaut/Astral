@@ -21,7 +21,6 @@ const CURSOR = {
   glowColor2: "rgba(109,40,217,0.12)",
   ringColor:  "rgba(167,139,250,0.7)",
   ringBoxShadow: "0 0 45px rgba(139,92,246,0.55), inset 0 0 12px rgba(109,40,217,0.2)",
-  dotShadow: "0 0 20px rgba(255,255,255,0.95), 0 0 40px rgba(139,92,246,0.7), 0 0 70px rgba(109,40,217,0.4)",
 };
 
 export function AuthModal({ initialError = null }) {

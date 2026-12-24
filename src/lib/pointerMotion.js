@@ -13,7 +13,6 @@ export function watchPointer(browser, layers) {
     if (moved) {
       moved = false;
       const dx = x - browser.innerWidth / 2, dy = y - browser.innerHeight / 2;
-      place(layers.dot, x, y);
       place(layers.primary, dx, dy);
       place(layers.secondary, -dx, -dy);
       place(layers.wallpaper, 24 * dx / browser.innerWidth, 24 * dy / browser.innerHeight, " scale(1.06)");
