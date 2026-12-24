@@ -296,3 +296,12 @@ test("stale scheduling response leaves the last confirmed date in place", async 
   assert.equal(state().tasks[0].date, task.date);
   assert.equal(state().writeRevision, 0);
 });
+
+test("reduced effects preference stays scoped to the signed-in account", () => {
+  const { make } = fixture();
+  const state = make();
+  assert.equal(state().settings.reducedEffects, false);
+  state().setSettings(settings => ({...settings, reducedEffects:true}));
+  assert.equal(make()().settings.reducedEffects,true);
+  assert.equal(make("other")().settings.reducedEffects,false);
+});

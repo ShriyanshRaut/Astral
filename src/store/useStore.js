@@ -13,6 +13,7 @@ function preferences(saved) {
     settings: {
       dailyGoal: Number.isSafeInteger(s?.dailyGoal) && s.dailyGoal > 0 ? s.dailyGoal : defaults.dailyGoal,
       userName: typeof s?.userName === "string" ? s.userName : defaults.userName,
+      reducedEffects: s?.reducedEffects === true,
       forgivingStreak: typeof s?.forgivingStreak === "boolean" ? s.forgivingStreak : defaults.forgivingStreak,
       volume: Number.isFinite(s?.volume) && s.volume >= 0 && s.volume <= 1 ? s.volume : defaults.volume,
     },

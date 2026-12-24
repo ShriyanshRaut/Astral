@@ -14,3 +14,17 @@ body {
   overflow-x: hidden;
   font-family: Inter, sans-serif;
 }
+/* Include the priority menu and wallpaper picker rendered under body. */
+body:has(.app-root.reduced-effects) .cursor-none {
+  cursor: auto;
+}
+body:has(.app-root.reduced-effects) button {
+  cursor: pointer;
+}
+body:has(.app-root.reduced-effects) [class*="backdrop-blur"],
+body:has(.app-root.reduced-effects) [style*="backdrop-filter"] {
+  backdrop-filter: none !important;
+}
+body:has(.app-root.reduced-effects) :is(.astral-panel, #priority-dropdown) {
+  background-color: #151622;
+}

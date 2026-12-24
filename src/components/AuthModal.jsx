@@ -1,7 +1,7 @@
-import { useState, useRef, useLayoutEffect } from "react";
+import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { GitBranch, Sparkles, Loader2 } from "lucide-react";
-import { createPortal } from "react-dom";
+import { PointerEffects } from "./PointerEffects";
 import { supabase } from "../lib/supabase";
 import { signInWithProvider } from "../lib/session";
 
@@ -16,6 +16,7 @@ const PARTICLES = Array.from({ length: 24 }, () => ({
 }));
 
 const CURSOR = {
+  gradBlob1: "rgba(91,33,182,0.22)", gradBlob2: "rgba(6,182,212,0.14)",
   glowColor:  "rgba(139,92,246,0.25)",
   glowColor2: "rgba(109,40,217,0.12)",
   ringColor:  "rgba(167,139,250,0.7)",
@@ -27,58 +28,6 @@ export function AuthModal({ initialError = null }) {
   const staging = import.meta.env.DEV && import.meta.env.MODE === "staging";
   const [loading, setLoading] = useState(null);
   const [error, setError]     = useState(initialError);
-
-  // Cursor refs
-  const cursorGlowRef = useRef(null);
-  const cursorRingRef = useRef(null);
-  const cursorDotRef  = useRef(null);
-  const cursorTarget  = useRef({ x: 0, y: 0 });
-  const cursorCurrent = useRef({ x: 0, y: 0 });
-  const ringCurrent   = useRef({ x: 0, y: 0 });
-  const bgRef         = useRef(null);
-  const bgMousePos    = useRef({ x: 0.5, y: 0.5 });
-
-  useLayoutEffect(() => {
-    const onMove = (e) => {
-      cursorTarget.current.x = e.clientX;
-      cursorTarget.current.y = e.clientY;
-      bgMousePos.current.x = e.clientX / window.innerWidth;
-      bgMousePos.current.y = e.clientY / window.innerHeight;
-      if (cursorDotRef.current)
-        cursorDotRef.current.style.transform = `translate3d(${e.clientX}px,${e.clientY}px,0)`;
-    };
-    window.addEventListener("mousemove", onMove);
-
-    let raf;
-    const loop = () => {
-      cursorCurrent.current.x += (cursorTarget.current.x - cursorCurrent.current.x) * 0.08;
-      cursorCurrent.current.y += (cursorTarget.current.y - cursorCurrent.current.y) * 0.08;
-      ringCurrent.current.x   += (cursorCurrent.current.x - ringCurrent.current.x) * 0.12;
-      ringCurrent.current.y   += (cursorCurrent.current.y - ringCurrent.current.y) * 0.12;
-
-      if (cursorGlowRef.current)
-        cursorGlowRef.current.style.transform = `translate3d(${cursorCurrent.current.x}px,${cursorCurrent.current.y}px,0)`;
-      if (cursorRingRef.current)
-        cursorRingRef.current.style.transform = `translate3d(${ringCurrent.current.x}px,${ringCurrent.current.y}px,0)`;
-
-      if (bgRef.current) {
-        const mx = bgMousePos.current.x * 100;
-        const my = bgMousePos.current.y * 100;
-        bgRef.current.style.background = `
-          radial-gradient(circle at ${mx}% ${my}%, rgba(91,33,182,0.22) 0%, transparent 40%),
-          radial-gradient(circle at ${100-mx}% ${100-my}%, rgba(6,182,212,0.14) 0%, transparent 35%)
-        `;
-      }
-
-      raf = requestAnimationFrame(loop);
-    };
-    loop();
-
-    return () => {
-      window.removeEventListener("mousemove", onMove);
-      cancelAnimationFrame(raf);
-    };
-  }, []);
 
   const signIn = async (provider) => {
     setLoading(provider);
@@ -106,7 +55,7 @@ export function AuthModal({ initialError = null }) {
         `}</style>
 
         {/* Reactive BG */}
-        <div ref={bgRef} className="pointer-events-none absolute inset-0 z-0 transition-all duration-75" />
+        <PointerEffects theme={CURSOR}/>
 
         {/* Static BG glows */}
         <div className="pointer-events-none absolute inset-0 z-0">
@@ -214,21 +163,6 @@ export function AuthModal({ initialError = null }) {
         </motion.div>
       </div>
 
-      {/* Cursor — portaled outside to avoid stacking context issues */}
-      {createPortal(
-        <>
-          <div ref={cursorGlowRef}
-            className="pointer-events-none fixed left-0 top-0 h-[16rem] w-[16rem] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-40"
-            style={{ zIndex: 2147483647, background: `radial-gradient(circle, ${CURSOR.glowColor} 0%, ${CURSOR.glowColor2} 38%, transparent 72%)`, mixBlendMode: "screen", filter: "blur(58px)", willChange: "transform" }} />
-          <div ref={cursorRingRef}
-            className="pointer-events-none fixed left-0 top-0 h-16 w-16 -translate-x-1/2 -translate-y-1/2 rounded-full"
-            style={{ zIndex: 2147483647, border: `1px solid ${CURSOR.ringColor}`, boxShadow: CURSOR.ringBoxShadow, mixBlendMode: "screen", filter: "blur(1px)", willChange: "transform" }} />
-          <div ref={cursorDotRef}
-            className="pointer-events-none fixed left-0 top-0 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white"
-            style={{ zIndex: 2147483647, mixBlendMode: "screen", boxShadow: CURSOR.dotShadow, willChange: "transform" }} />
-        </>,
-        document.body
-      )}
     </>
   );
 }

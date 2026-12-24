@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from "react";
+import { useEffect, createContext, useContext, useMemo, useRef, useState, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence, useSpring } from "framer-motion";
 import {
@@ -12,6 +12,7 @@ import { useStore } from "zustand";
 import { supabase } from "./lib/supabase";
 import { watchMissionRefresh } from "./lib/missionRefresh";
 import { SyncIndicator } from "./components/SyncIndicator";
+import { PointerEffects } from "./components/PointerEffects";
 import { ScheduleDialog } from "./components/ScheduleDialog";
 import { WeekInsights } from "./components/WeekInsights";
 import { ReminderSettings, ReminderDelivery } from "./components/Reminders";
@@ -198,7 +199,10 @@ function ProgressRing({ progress, t }) {
   );
 }
 
+const ReducedEffects = createContext(false);
+
 function MagneticButton({ children, className, onClick, strength=0.35, title, style, disabled }) {
+  const reduced = useContext(ReducedEffects);
   const ref = useRef(null);
   const x = useSpring(0,{stiffness:200,damping:18});
   const y = useSpring(0,{stiffness:200,damping:18});
@@ -210,7 +214,7 @@ function MagneticButton({ children, className, onClick, strength=0.35, title, st
   },[x,y,strength]);
   const onLeave = useCallback(()=>{ x.set(0); y.set(0); },[x,y]);
   return (
-    <motion.button ref={ref} style={{x,y,...style}} onMouseMove={onMove}
+    <motion.button ref={ref} style={{x,y,...style}} onMouseMove={reduced ? undefined : onMove}
       onMouseLeave={onLeave} onClick={onClick} className={className}
       whileTap={{ scale:0.96 }} title={title} disabled={disabled}>
       {children}
@@ -327,7 +331,7 @@ function WallpaperModal({ isOpen, onClose, onApply, onClear, hasCustom, t }) {
       onClick={e=>e.target===e.currentTarget && onClose()}>
       <motion.div initial={{ scale:0.93,opacity:0,y:24 }} animate={{ scale:1,opacity:1,y:0 }}
         exit={{ scale:0.93,opacity:0,y:24 }}
-        className={`w-full max-w-lg rounded-[2rem] border p-8 shadow-2xl relative ${t.card}`}>
+        className={`astral-panel w-full max-w-lg rounded-[2rem] border p-8 shadow-2xl relative ${t.card}`}>
 
         <button onClick={onClose}
           className={`absolute top-6 right-6 p-2 rounded-full border transition-all hover:bg-white/10 ${t.button}`}>
@@ -476,50 +480,15 @@ export default function App({ store, user, signOut }) {
   const [isChangingTheme, setIsChangingTheme] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen]   = useState(false);
   const [isWallpaperOpen, setIsWallpaperOpen] = useState(false);
-  const [parallax, setParallax] = useState({ x:0, y:0 });
+  const wallpaperRef = useRef(null);
   const t = customTheme || themes[theme];
 
-  const cursorGlowRef = useRef(null);
-  const cursorRingRef = useRef(null);
-  const cursorDotRef  = useRef(null);
-  const cursorTarget  = useRef({ x:0, y:0 });
-  const cursorCurrent = useRef({ x:0, y:0 });
-  const ringCurrent   = useRef({ x:0, y:0 });
-  const bgRef         = useRef(null);
-  const bgMousePos    = useRef({ x:0.5, y:0.5 });
   const audioRef      = useRef(null);
 
   useEffect(() => {
     const audio = audioRef.current;
     if (audio) audio.volume = settings.volume;
   }, [settings.volume]);
-
-  useLayoutEffect(()=>{
-    const onMove=(e)=>{
-      cursorTarget.current.x=e.clientX; cursorTarget.current.y=e.clientY;
-      bgMousePos.current.x=e.clientX/window.innerWidth;
-      bgMousePos.current.y=e.clientY/window.innerHeight;
-      if(cursorDotRef.current) cursorDotRef.current.style.transform=`translate3d(${e.clientX}px,${e.clientY}px,0)`;
-      if(customTheme) setParallax({ x:(e.clientX/window.innerWidth-0.5)*24, y:(e.clientY/window.innerHeight-0.5)*24 });
-    };
-    window.addEventListener("mousemove",onMove);
-    let raf;
-    const loop=()=>{
-      cursorCurrent.current.x+=(cursorTarget.current.x-cursorCurrent.current.x)*0.08;
-      cursorCurrent.current.y+=(cursorTarget.current.y-cursorCurrent.current.y)*0.08;
-      ringCurrent.current.x+=(cursorCurrent.current.x-ringCurrent.current.x)*0.12;
-      ringCurrent.current.y+=(cursorCurrent.current.y-ringCurrent.current.y)*0.12;
-      if(cursorGlowRef.current) cursorGlowRef.current.style.transform=`translate3d(${cursorCurrent.current.x}px,${cursorCurrent.current.y}px,0)`;
-      if(cursorRingRef.current) cursorRingRef.current.style.transform=`translate3d(${ringCurrent.current.x}px,${ringCurrent.current.y}px,0)`;
-      if(bgRef.current && !customTheme){
-        const mx=bgMousePos.current.x*100, my=bgMousePos.current.y*100;
-        bgRef.current.style.background=`radial-gradient(circle at ${mx}% ${my}%,${t.gradBlob1} 0%,transparent 38%),radial-gradient(circle at ${100-mx}% ${100-my}%,${t.gradBlob2} 0%,transparent 32%)`;
-      }
-      raf=requestAnimationFrame(loop);
-    };
-    loop();
-    return ()=>{ window.removeEventListener("mousemove",onMove); cancelAnimationFrame(raf); };
-  },[t.gradBlob1,t.gradBlob2,customTheme]);
 
   useEffect(()=>{
     if(!audioRef.current) return;
@@ -626,11 +595,11 @@ export default function App({ store, user, signOut }) {
   const accentStyle=customTheme?.accentGradient?{ background:customTheme.accentGradient, color:"#fff" }:undefined;
 
   return (
-    <>
+    <ReducedEffects.Provider value={settings.reducedEffects}>
       <ReminderDelivery owner={user.id} minute={minute} due={online && syncStatus === "synced" && due > 0} />
       {editing && <ScheduleDialog task={editing} today={today} theme={t} locked={locked}
         close={() => setEditing(null)} save={saveSchedule}/>}
-      <div className={`app-root min-h-screen overflow-hidden cursor-none flex items-center justify-center ${t.background}`}
+      <div className={`app-root ${settings.reducedEffects ? "reduced-effects" : ""} min-h-screen overflow-hidden cursor-none flex items-center justify-center ${t.background}`}
         style={{ backgroundColor: customTheme?"transparent":t.bg }}>
         <style>{`
           @keyframes floatParticle {
@@ -647,33 +616,26 @@ export default function App({ store, user, signOut }) {
 
         {customTheme?.wallpaperUrl && (
           <>
-            <div className="pointer-events-none fixed z-0"
+            <div ref={wallpaperRef} className="pointer-events-none fixed z-0"
               style={{
                 inset:"-40px",
                 backgroundImage:`url(${customTheme.wallpaperUrl})`,
                 backgroundSize:"cover", backgroundPosition:"center",
-                transform:`translate(${parallax.x}px,${parallax.y}px) scale(1.06)`,
+                transform: settings.reducedEffects ? "none" : "scale(1.06)",
                 transition:"transform 0.1s linear",
-                willChange:"transform",
+                willChange:settings.reducedEffects ? "auto" : "transform",
               }} />
             <div className="pointer-events-none fixed inset-0 z-[1]"
               style={{ background:"radial-gradient(ellipse at center,rgba(0,0,0,0.2) 0%,rgba(0,0,0,0.55) 100%)" }} />
           </>
         )}
 
-        {!customTheme && <div ref={bgRef} className="pointer-events-none fixed inset-0 z-0" />}
-
-        {customTheme && (
-          <motion.div className="pointer-events-none fixed inset-0 z-[2]"
-            style={{
-              background:`radial-gradient(circle at ${(parallax.x/24+0.5)*100}% ${(parallax.y/24+0.5)*100}%,${t.gradBlob1} 0%,transparent 45%)`,
-              mixBlendMode:"screen",
-            }} />
+        <PointerEffects theme={t} custom={!!customTheme} wallpaper={wallpaperRef} reduced={settings.reducedEffects}/>
+        {!settings.reducedEffects && (
+          <div className="pointer-events-none fixed inset-0 z-[3] overflow-hidden">
+            {PARTICLES.map((p,i)=><Particle key={i} data={p} color={t.particleColor} />)}
+          </div>
         )}
-
-        <div className="pointer-events-none fixed inset-0 z-[3] overflow-hidden">
-          {PARTICLES.map((p,i)=><Particle key={i} data={p} color={t.particleColor} />)}
-        </div>
 
         <div className="flex w-full max-w-[1380px] items-stretch gap-6 px-5 py-5 scale-[0.95] origin-top relative z-10">
 
@@ -1033,11 +995,22 @@ export default function App({ store, user, signOut }) {
               className="fixed inset-0 z-[99990] flex items-center justify-center bg-black/60 backdrop-blur-sm px-4">
               <motion.div initial={{ scale:0.95,opacity:0,y:20 }} animate={{ scale:1,opacity:1,y:0 }}
                 exit={{ scale:0.95,opacity:0,y:20 }}
-                className={`w-full max-w-md max-h-[90vh] overflow-y-auto rounded-[2rem] border p-8 shadow-2xl relative ${t.card}`}>
+                className={`astral-panel w-full max-w-md max-h-[90vh] overflow-y-auto rounded-[2rem] border p-8 shadow-2xl relative ${t.card}`}>
                 <button aria-label="Close settings" onClick={()=>setIsSettingsOpen(false)} className={`absolute top-6 right-6 p-2 rounded-full border ${t.button}`}><X className="w-5 h-5"/></button>
                 <h2 className="text-2xl font-black mb-8 flex items-center gap-3"><Settings className="w-6 h-6 text-cyan-400"/> System Config</h2>
                 <div className="space-y-6">
                   <UserProfile user={user} signOut={signOut} buttonClass={t.button} />
+                  <div className={`p-4 rounded-xl border flex items-center gap-3 justify-between ${t.input}`}>
+                    <div>
+                      <div className="font-bold">Reduce effects</div>
+                      <p className={`text-xs mt-1 ${t.subtle}`}>Use the system cursor and pause particles, parallax and glass blur.</p>
+                    </div>
+                    <button type="button" role="switch" aria-label="Reduce effects" aria-checked={settings.reducedEffects}
+                      onClick={() => setSettings(p => ({...p, reducedEffects: !p.reducedEffects}))}
+                      className={`px-3 py-1 rounded-full text-xs ${settings.reducedEffects ? "bg-emerald-700 text-white" : t.button}`}>
+                      {settings.reducedEffects ? "On" : "Off"}
+                    </button>
+                  </div>
                   <ReminderSettings owner={user.id} theme={t}/>
                   <div>
                     <label className={`text-xs font-bold uppercase tracking-widest mb-2 flex items-center gap-2 ${t.subtle}`}><User className="w-4 h-4"/> Operator Designation</label>
@@ -1093,18 +1066,9 @@ export default function App({ store, user, signOut }) {
                 style={{ zIndex:2147483640, background:themes[outgoingTheme]?.overlayColor||"rgba(0,0,0,0.5)", backdropFilter:"blur(8px)", WebkitBackdropFilter:"blur(8px)" }}/>
             )}
           </AnimatePresence>
-          <div ref={cursorGlowRef}
-            className="pointer-events-none fixed left-0 top-0 h-[16rem] w-[16rem] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-40"
-            style={{ zIndex:2147483647, background:`radial-gradient(circle,${t.glowColor} 0%,${t.glowColor2} 38%,transparent 72%)`, mixBlendMode:"screen", filter:"blur(58px)", willChange:"transform" }}/>
-          <div ref={cursorRingRef}
-            className="pointer-events-none fixed left-0 top-0 h-16 w-16 -translate-x-1/2 -translate-y-1/2 rounded-full"
-            style={{ zIndex:2147483647, border:`1px solid ${t.ringColor}`, boxShadow:t.ringBoxShadow, mixBlendMode:"screen", filter:"blur(1px)", willChange:"transform" }}/>
-          <div ref={cursorDotRef}
-            className="pointer-events-none fixed left-0 top-0 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white"
-            style={{ zIndex:2147483647, mixBlendMode:"screen", boxShadow:t.dotShadow, willChange:"transform" }}/>
         </>,
         document.body
       )}
-    </>
+    </ReducedEffects.Provider>
   );
 }
