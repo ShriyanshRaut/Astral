@@ -177,3 +177,22 @@ test("private task broadcasts isolate owners, coalesce bulk edits and tolerate a
   await db.exec("create or replace function realtime.send(jsonb,text,text,boolean) returns void language plpgsql as $$begin raise exception 'offline'; end$$");
   assert.equal((await asUser(B, B, "update tasks set completed=true returning id")).length, 1);
 });
+
+test("empty staging setup locks down tasks, advances timestamps and refuses reuse", async t => {
+  const db = await database(t);
+  const setup = sql("staging/empty_project.sql");
+  await assert.rejects(db.exec(setup), /already exists/);
+  await db.exec("rollback");
+  assert.equal((await db.query("select * from public.tasks")).rows.length, 2);
+  await db.exec("drop table public.tasks");
+  await db.exec(setup);
+  const [before] = (await db.query(check)).rows;
+  assert.ok(before.rls_enabled && before.grants.every(g => !g.any_column_access));
+  await db.exec(migrate);
+  await db.exec(`set role authenticated; set fixture.uid = '${A}';
+    insert into public.tasks(user_id,text,updated_at) values ('${A}', 'Example', '2000-01-01')`);
+  const result = await db.query("update public.tasks set completed=true returning updated_at > '2000-01-01' as advanced");
+  assert.deepEqual(result.rows, [{ advanced: true }]);
+  await db.exec(`set fixture.uid = '${B}'`);
+  assert.equal((await db.query("select * from public.tasks")).rows.length, 0);
+});
