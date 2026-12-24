@@ -20,3 +20,9 @@ Local branch `feature/phase-4-productivity` builds on Phase 3 commit `437d6b2`. 
 2. Check the weekly breakdown against the test mission, toggle its completion and verify both totals. Reopen the mission to edit it again.
 3. In one browser profile, enable Due reminders if desired. Set the test mission for today two minutes ahead. Leave Astral open and synced. Verify one generic notification and the due indicator. Turn off reminders if desired.
 4. Keep production unchanged until staging review and release approval.
+
+## Staging follow-up
+
+The owner confirmed a date change across sessions. The time was unclear and no desktop notification was confirmed. Mission cards now show a due time or “No time set” below the title. The schedule dialog offers “In 2 minutes” using the local clock. Settings shows browser permission status and an immediate test when reminders are on. This test does not count as a scheduled notification.
+
+57 tests, lint and the fixture build passed. Two simulated windows verified time display, the shortcut, and mock notification delivery. Live time sync and Ubuntu banner delivery still need confirmation.

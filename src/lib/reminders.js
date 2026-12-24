@@ -30,3 +30,25 @@ export async function notifyDue(browser, owner, minute, active) {
     return false;
   }
 }
+
+export function permissionStatus(browser) {
+  return browser.Notification?.requestPermission ? browser.Notification.permission : "unsupported";
+}
+
+// Test delivery separately so it never consumes the scheduled reminder for this minute.
+export function testReminder(browser, report) {
+  if (permissionStatus(browser) !== "granted") {
+    report("blocked");
+    return;
+  }
+  try {
+    const notice = new browser.Notification("Astral", {
+      body: "Test reminder from Astral.", silent: true, tag: "astral-reminder-test",
+    });
+    report("requested");
+    notice.onshow = () => report("shown");
+    notice.onerror = () => report("failed");
+  } catch {
+    report("failed");
+  }
+}

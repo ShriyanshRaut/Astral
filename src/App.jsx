@@ -989,6 +989,12 @@ export default function App({ store, user, signOut }) {
                       </MagneticButton>
                       <div className="flex-1 min-w-0">
                         <h3 className={`text-base font-semibold leading-tight break-words ${task.completed?"line-through opacity-50":""}`}>{task.text}</h3>
+                        <div className={`mt-2 flex items-center gap-1.5 text-sm font-semibold tabular-nums ${task.dueTime ? "" : t.subtle}`}>
+                          <Clock size={15} aria-hidden="true"/>
+                          {task.dueTime
+                            ? <time dateTime={task.date + "T" + task.dueTime}>Due at {task.dueTime.slice(0, 5)}</time>
+                            : <span>No time set</span>}
+                        </div>
                         <div className="flex flex-wrap gap-2 mt-2">
                           {task.priority && (
                             <span className={`flex items-center gap-1 px-2 py-0.5 rounded border text-[9px] font-bold uppercase tracking-wider ${task.priority==="critical"?"border-red-500/40 text-red-400 bg-red-500/10":task.priority==="high"?"border-orange-500/40 text-orange-400 bg-orange-500/10":task.priority==="medium"?"border-blue-500/40 text-blue-400 bg-blue-500/10":"border-gray-400/40 text-gray-400 bg-gray-400/10"}`}>
@@ -1000,11 +1006,7 @@ export default function App({ store, user, signOut }) {
                               <Tag className="w-2.5 h-2.5"/> {tg}
                             </span>
                           ))}
-                          {task.dueTime && (
-                            <span className="flex items-center gap-1 px-2 py-0.5 rounded border text-[9px] font-bold uppercase tracking-wider text-emerald-400 border-emerald-400/30 bg-emerald-400/10">
-                              <Clock className="w-2.5 h-2.5"/> {task.dueTime}
-                            </span>
-                          )}
+
                         </div>
                       </div>
                       {!task.completed && (

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Bell } from "lucide-react";
-import { preferenceKey, remindersEnabled, notifyDue } from "../lib/reminders";
+import { preferenceKey, remindersEnabled, notifyDue, permissionStatus, testReminder } from "../lib/reminders";
 
 export function ReminderDelivery({ owner, minute, due }) {
   useEffect(() => {
@@ -17,13 +17,30 @@ export function ReminderDelivery({ owner, minute, due }) {
   return null;
 }
 
+const guidance = {
+  unsupported: "Desktop notifications are unavailable here. Try a regular browser window on localhost.",
+  denied: "Blocked by your browser. Allow notifications for this site in site permissions, then reload.",
+  default: "Permission pending. Turn on reminders and choose Allow in the browser prompt.",
+  granted: "Browser permission granted. Keep Astral open and synced. Notifications are silent and hide mission titles.",
+};
+const testResults = {
+  requested: "Test requested. If no banner appears, check Ubuntu Settings → Notifications and Do Not Disturb.",
+  shown: "The browser reported a notification. If you missed the banner, check Ubuntu’s notification history.",
+  failed: "The browser could not show the notification. Check browser and Ubuntu notification settings.",
+  blocked: "Notification permission is missing. Check site permissions and reload.",
+};
+
 export function ReminderSettings({ owner, theme }) {
   const [enabled, setEnabled] = useState(() => remindersEnabled(window, owner));
   const [message, setMessage] = useState("");
-  const supported = !!window.Notification?.requestPermission;
+  const [permission, setPermission] = useState(() => permissionStatus(window));
+  const supported = permission !== "unsupported";
   const [waiting, setWaiting] = useState(false);
   useEffect(() => {
-    const update = () => setEnabled(remindersEnabled(window, owner));
+    const update = () => {
+      setPermission(permissionStatus(window));
+      setEnabled(remindersEnabled(window, owner));
+    };
     window.addEventListener("storage", update);
     window.addEventListener("focus", update);
     return () => {
@@ -38,7 +55,7 @@ export function ReminderSettings({ owner, theme }) {
     try {
       if (!enabled && Notification.permission !== "granted" &&
           await Notification.requestPermission() !== "granted") {
-        setMessage("Allow notifications in browser settings to use reminders.");
+        setPermission(permissionStatus(window));
         return;
       }
       localStorage.setItem(preferenceKey(owner), enabled ? "off" : "on");
@@ -47,6 +64,7 @@ export function ReminderSettings({ owner, theme }) {
     } catch {
       setMessage("Your browser could not enable reminders. Check site permissions.");
     } finally {
+      setPermission(permissionStatus(window));
       setWaiting(false);
     }
   }
@@ -59,9 +77,13 @@ export function ReminderSettings({ owner, theme }) {
           {enabled ? "On" : "Off"}
         </button>
       </div>
-      <p className={`text-xs mt-2 ${theme.subtle}`}>{supported
-        ? "While Astral is open and synced, notify me when a mission is due in local time. Titles stay private."
-        : "This browser does not support desktop notifications."}</p>
+      <p className={`text-xs mt-2 ${theme.subtle}`}>{guidance[permission]}</p>
+      {enabled && permission === "granted" && (
+        <button type="button" className={`mt-3 rounded-lg px-3 py-2 text-xs font-semibold ${theme.button}`}
+          onClick={() => testReminder(window, result => setMessage(testResults[result]))}>
+          Send test notification
+        </button>
+      )}
       {message && <p role="status" className="mt-2 text-xs">{message}</p>}
     </div>
   );
