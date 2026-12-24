@@ -2,6 +2,8 @@ import { validSchedule } from "../lib/schedule.js";
 import { createStore } from "zustand/vanilla";
 import { persist, createJSONStorage } from "zustand/middleware";
 
+export const themeOrder = ["beige", "pink", "dark"];
+
 const COLUMNS = "id,user_id,text,completed,date,priority,tags,due_time,updated_at";
 const PAGE_SIZE = 500;
 const defaults = { dailyGoal: 5, userName: "Operator", forgivingStreak: true, volume: 0.25 };
@@ -9,10 +11,11 @@ const defaults = { dailyGoal: 5, userName: "Operator", forgivingStreak: true, vo
 function preferences(saved) {
   const s = saved?.settings;
   return {
-    theme: ["dark", "pink", "beige"].includes(saved?.theme) ? saved.theme : "dark",
+    theme: themeOrder.includes(saved?.theme) ? saved.theme : themeOrder[0],
     settings: {
       dailyGoal: Number.isSafeInteger(s?.dailyGoal) && s.dailyGoal > 0 ? s.dailyGoal : defaults.dailyGoal,
       userName: typeof s?.userName === "string" ? s.userName : defaults.userName,
+      reducedEffects: s?.reducedEffects === true,
       forgivingStreak: typeof s?.forgivingStreak === "boolean" ? s.forgivingStreak : defaults.forgivingStreak,
       volume: Number.isFinite(s?.volume) && s.volume >= 0 && s.volume <= 1 ? s.volume : defaults.volume,
     },

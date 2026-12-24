@@ -20,3 +20,19 @@ Local branch `feature/phase-4-productivity` builds on Phase 3 commit `437d6b2`. 
 2. Check the weekly breakdown against the test mission, toggle its completion and verify both totals. Reopen the mission to edit it again.
 3. In one browser profile, enable Due reminders if desired. Set the test mission for today two minutes ahead. Leave Astral open and synced. Verify one generic notification and the due indicator. Turn off reminders if desired.
 4. Keep production unchanged until staging review and release approval.
+
+## Staging follow-up
+
+The owner confirmed a date change across sessions. The time was unclear and no desktop notification was confirmed. Mission cards now show a due time or “No time set” below the title. The schedule dialog offers “In 2 minutes” using the local clock. Settings shows browser permission status and an immediate test when reminders are on. This test does not count as a scheduled notification.
+
+57 tests, lint and the fixture build passed. Two simulated windows verified time display, the shortcut, and mock notification delivery. Live time sync and Ubuntu banner delivery still need confirmation.
+
+## Reminder sound
+
+With due reminders enabled, the Reminder sound switch defaults to On. The app plays one amplified bell per due minute, independently of ambient music. Astral requests a silent desktop banner when browser audio is available to avoid a second tone. Turning Reminder sound off silences both. The test button uses the same bell without consuming the scheduled reminder. Sound preferences are scoped to the signed-in account and browser. Muted tabs, site autoplay restrictions and system audio settings can prevent playback.
+
+The original bell, edited single ring and attribution ship together in public/astral-reminder.ogg, public/astral-reminder-single.ogg and public/astral-reminder.LICENSE.txt.
+
+## Staging reminder verification
+
+The user confirmed a scheduled desktop banner and a single audible bell on Ubuntu after the final sound adjustment. The 64-test suite, lint and build passed. Cross-window date changes were observed live. The exact rescheduled time was checked in simulated windows only.

@@ -40,9 +40,9 @@ test("shared legacy tasks and injected preferences cannot hydrate account data",
   await state().fetchCloudTasks();
   assert.deepEqual(calls.map(c => c.method), ["GET"]);
   assert.equal(calls[0].q.get("user_id"), "eq." + owner);
-  state().setTheme("beige");
-  assert.equal(make()().theme, "beige");
-  assert.equal(make("B")().theme, "dark");
+  state().setTheme("dark");
+  assert.equal(make()().theme, "dark");
+  assert.equal(make("B")().theme, "beige");
   assert.equal(values.get("flashy-todo-v4"), "legacy");
   assert.equal(values.get("astral-store-v1"), "legacy");
   assert.deepEqual(Object.keys(JSON.parse(values.get("astral-preferences-v2:" + owner)).state).sort(), ["settings","theme"]);
@@ -295,4 +295,13 @@ test("stale scheduling response leaves the last confirmed date in place", async 
   assert.match(state().error, /changed elsewhere/);
   assert.equal(state().tasks[0].date, task.date);
   assert.equal(state().writeRevision, 0);
+});
+
+test("reduced effects preference stays scoped to the signed-in account", () => {
+  const { make } = fixture();
+  const state = make();
+  assert.equal(state().settings.reducedEffects, false);
+  state().setSettings(settings => ({...settings, reducedEffects:true}));
+  assert.equal(make()().settings.reducedEffects,true);
+  assert.equal(make("other")().settings.reducedEffects,false);
 });

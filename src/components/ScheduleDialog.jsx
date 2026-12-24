@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { CalendarDays, X } from "lucide-react";
-import { shiftDay } from "../lib/productivity";
+import { getLocalIsoDate, shiftDay } from "../lib/productivity";
 import { validSchedule } from "../lib/schedule";
 
 export function ScheduleDialog({ task, today, theme, locked, save, close }) {
@@ -15,6 +15,12 @@ export function ScheduleDialog({ task, today, theme, locked, save, close }) {
     node.showModal();
     return () => node.close();
   }, []);
+
+  function inTwoMinutes() {
+    const target = new Date(Date.now() + 120000);
+    setDate(getLocalIsoDate(target));
+    setTime(target.toTimeString().slice(0, 5));
+  }
 
   async function submit(event) {
     event.preventDefault();
@@ -51,7 +57,11 @@ export function ScheduleDialog({ task, today, theme, locked, save, close }) {
               <input type="time" className="mt-1 block w-full bg-white/10 rounded-xl p-3" value={time} onChange={e => setTime(e.target.value)} />
             </label>
           </div>
-          {time && <button type="button" className="text-xs underline" onClick={() => setTime("")}>Clear time</button>}
+          <div className="flex items-center justify-between">
+            <button type="button" onClick={inTwoMinutes} className="text-xs underline">In 2 minutes</button>
+            {time && <button type="button" className="text-xs underline" onClick={() => setTime("")}>Clear time</button>}
+          </div>
+          <p className="text-sm text-slate-300">{date} · {time ? "Due at " + time + " local time" : "No time set · No reminder"}</p>
         </fieldset>
         {!valid && <p role="alert">Choose a valid local date and time.</p>}
         {failed && <p role="alert">Save unconfirmed. Close this window and reload missions to review the latest schedule.</p>}
