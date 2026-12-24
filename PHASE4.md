@@ -32,3 +32,7 @@ The owner confirmed a date change across sessions. The time was unclear and no d
 With due reminders enabled, the Reminder sound switch defaults to On. The app plays one amplified bell per due minute, independently of ambient music. Astral requests a silent desktop banner when browser audio is available to avoid a second tone. Turning Reminder sound off silences both. The test button uses the same bell without consuming the scheduled reminder. Sound preferences are scoped to the signed-in account and browser. Muted tabs, site autoplay restrictions and system audio settings can prevent playback.
 
 The original bell, edited single ring and attribution ship together in public/astral-reminder.ogg, public/astral-reminder-single.ogg and public/astral-reminder.LICENSE.txt.
+
+## Staging reminder verification
+
+The user confirmed a scheduled desktop banner and a single audible bell on Ubuntu after the final sound adjustment. The 64-test suite, lint and build passed. Cross-window date changes were observed live. The exact rescheduled time was checked in simulated windows only.
