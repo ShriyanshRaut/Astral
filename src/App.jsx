@@ -15,6 +15,7 @@ import { watchMissionRefresh } from "./lib/missionRefresh";
 import { SyncIndicator } from "./components/SyncIndicator";
 import { PointerEffects } from "./components/PointerEffects";
 import { ScheduleDialog } from "./components/ScheduleDialog";
+import { DailySummary } from "./components/DailySummary";
 import { ProductivityInsights } from "./components/ProductivityInsights";
 import { WeekInsights } from "./components/WeekInsights";
 import { ReminderSettings, ReminderDelivery } from "./components/Reminders";
@@ -423,7 +424,7 @@ function WallpaperModal({ isOpen, onClose, onApply, onClear, hasCustom, t }) {
 
 export default function App({ store, user, signOut }) {
   const {
-    tasks, settings, setSettings, theme, setTheme, syncStatus, liveStatus, busy, refreshing, error, pendingId: storePending,
+    tasks, loaded, settings, setSettings, theme, setTheme, syncStatus, liveStatus, busy, refreshing, error, pendingId: storePending,
     addTask: saveTask, rescheduleTask, toggleTask, deleteTask, clearCompleted, fetchCloudTasks,
   } = useStore(store);
   const wallpaperKey = "astral-wallpaper-v2:" + user.id;
@@ -935,6 +936,8 @@ export default function App({ store, user, signOut }) {
                   <button disabled={busy || !online} onClick={reloadMissions} className="ml-2 underline">Reload missions</button>
                 </div>
               )}
+              {loaded && <DailySummary tasks={dailyTasks} date={selectedDate} now={now} goal={settings.dailyGoal}
+                theme={t} showActive={() => { setFilter("active"); setQuery(""); setActiveTag(null); }}/>}
               {(due > 0 || overdue > 0) && (
                 <button className={`mb-3 w-full flex items-center gap-2 rounded-xl p-3 text-xs font-semibold ${t.button}`}
                   onClick={() => { selectDay(today); setFilter("active"); setQuery(""); }}>

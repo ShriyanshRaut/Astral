@@ -24,3 +24,9 @@ The user confirmed Smart entry works. The suggested-time preview and single save
 Open **Orbit calendar → Productivity insights**. The four rows show weeks by Monday start date. The current week compares Monday through today across all four weeks. Past weeks use all seven days. Future weeks show workload only. A dash means no missions were scheduled in that period. Percentage point changes compare the two most recent displayed rates.
 
 The full-week workload highlights all days tied for the most unfinished missions. Selecting one clears search and tag filters and opens that day's active list. Counts reflect the current status of missions by scheduled date, including reschedules. Cleared missions disappear from the figures. No completion history or extra database writes are required.
+
+## Daily summary
+
+The collapsible summary above the mission list follows the selected calendar day. It uses all missions scheduled for that date, including those hidden by search, tags or status filters. It shows progress toward the daily goal, counts of open missions by timing, and the next timed mission. **View open** clears search and tags and selects Active.
+
+The summary reflects the current status of retained missions. Completing, clearing or moving a mission updates the summary for its scheduled date. Astral does not record the actual completion date. The summary uses local time and existing synced data without additional requests, database changes or AI services.
