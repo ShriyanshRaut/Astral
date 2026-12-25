@@ -12,3 +12,9 @@ Use trailing instructions separated by spaces. Dates can be today, tomorrow, a f
 This parser handles a limited grammar. Check the preview for unrecognized text. It does not interpret recurring schedules or arbitrary sentences.
 
 Local checks passed for parsing, draft-only application, a single simulated save and plain-text entry. A live staging save remains to be verified.
+
+## Suggested times
+
+In the ordinary draft or after Apply fields, choose **Suggest times**. Pick one of up to three local times to fill the draft. Only **Add task** saves it. Suggestions use quarter-hour increments, leave five minutes of lead time and stay at least 30 minutes from active timed missions across all dates and filters. They favor the entered time, the current time today or 09:00 on future dates. These are reminder times. Astral has no information about mission duration or external calendars.
+
+The user confirmed Smart entry works. The suggested-time preview and single save passed a simulated browser check. Live verification of suggested times remains open.

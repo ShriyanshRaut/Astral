@@ -19,7 +19,7 @@ import { WeekInsights } from "./components/WeekInsights";
 import { ReminderSettings, ReminderDelivery } from "./components/Reminders";
 import { distinctTags, matchesTag, sortMissions } from "./lib/missionList";
 import { suggestMission } from "./lib/smartEntry";
-import { dueCounts } from "./lib/schedule";
+import { dueCounts, suggestTimes } from "./lib/schedule";
 import { UserProfile } from "./components/UserProfile";
 
 import { countByDay, getLocalIsoDate, shiftDay, streakDays, weekSummary } from "./lib/productivity";
@@ -457,6 +457,7 @@ export default function App({ store, user, signOut }) {
   const [activeTag, setActiveTag] = useState(null);
   const [selectedDate, setSelectedDate] = useState(() => getLocalIsoDate());
   const [smartEntry, setSmartEntry] = useState(false);
+  const [showTimes, setShowTimes] = useState(false);
   const [editing, setEditing] = useState(null);
   const [now, setNow] = useState(() => new Date());
   const today = getLocalIsoDate(now);
@@ -568,8 +569,12 @@ export default function App({ store, user, signOut }) {
   const goalPct = Math.min(100, (completedOnDate / settings.dailyGoal) * 100);
 
   const resetDraft = useCallback(() => {
-    setInput(""); setTagInput(""); setDueTime(""); setPriority("medium");
+    setInput(""); setTagInput(""); setDueTime(""); setPriority("medium"); setShowTimes(false);
   }, []);
+
+  const timeChoices = useMemo(() => showTimes && !smartEntry
+    ? suggestTimes(tasks, selectedDate, now, dueTime) : [],
+    [showTimes, smartEntry, tasks, selectedDate, now, dueTime]);
 
   const suggestion = smartEntry && input.trim()
     ? suggestMission({ input, today, now, selectedDate, priority, tagInput, dueTime })
@@ -851,10 +856,32 @@ export default function App({ store, user, signOut }) {
                 </div>
                 <div className="relative">
                   <Clock className="absolute left-3 top-1/2 h-3 w-3 -translate-y-1/2 opacity-50"/>
-                  <input type="time" value={dueTime} onChange={e=>setDueTime(e.target.value)}
+                  <input type="time" aria-label="Mission due time" value={dueTime} onChange={e=>setDueTime(e.target.value)}
                     className={`rounded-lg py-2 pl-8 pr-3 text-xs font-semibold outline-none cursor-none ${t.input}`}/>
                 </div>
               </fieldset>
+              {!smartEntry && (
+                <div className="mt-2 text-xs">
+                  <button type="button" aria-expanded={showTimes} disabled={draftLocked}
+                    onClick={() => setShowTimes(open => !open)}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-semibold ${t.button}`}>
+                    <Clock size={14}/> {showTimes ? "Hide suggestions" : "Suggest times"}
+                  </button>
+                  {showTimes && (
+                    <div role="status" className="mt-2 flex flex-wrap items-center gap-2">
+                      {!online || syncStatus !== "synced" ? "Waiting for missions to sync…" :
+                        timeChoices.length ? <>
+                          {timeChoices.map(time => (
+                            <button key={time} type="button" disabled={draftLocked}
+                              className={`rounded-lg border px-3 py-2 font-semibold tabular-nums ${t.button}`}
+                              onClick={() => { setDueTime(time); setShowTimes(false); }}>{time}</button>
+                          ))}
+                          <span className={t.subtle}>At least 30 minutes from other active missions.</span>
+                        </> : "No suggestions left for this date. Pick another day or set a time manually."}
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="w-full h-px bg-white/10 my-4"/>
               <div className="flex items-center gap-4">
                 <div className="relative flex-1">
