@@ -22,9 +22,9 @@ test("chat uses only the chosen date, including completed work and deadlines", (
 
 test("a study session respects its time budget and supports a next-step follow-up", () => {
   const answer = planAnswer("I have 45 minutes",context);
-  assert.match(answer.text,/25 min · DSA/);
-  assert.match(answer.text,/20 min · DBMS/);
-  assert.equal(planAnswer("What next?",context,answer.memory).memory.first,0);
+  assert.match(answer.text,/15 min · DSA/);
+  assert.match(answer.text,/15 min · DBMS/);
+  assert.equal(planAnswer("What next?",context,answer.memory).memory.first,1);
   assert.match(planAnswer("Start with AI",context).text,/AI for 15 min/);
   assert.deepEqual(tasks.map(t=>t.text),["DBMS","AI","DSA"]);
 });
@@ -45,6 +45,40 @@ test("read-only fallback works without native browser AI or workers", async () =
 test("execution and shorter follow-ups keep the requested subject and budget", () => {
   const plan = planAnswer("How do I execute my plan in 30 minutes starting with DBMS?", context);
   assert.match(plan.text,/30-minute plan/);
-  assert.match(plan.text,/20 min · DBMS/);
-  assert.match(planAnswer("make it shorter",context,plan.memory).text,/15 min · DBMS/);
+  assert.match(plan.text,/10 min · DBMS/);
+  assert.match(planAnswer("make it shorter",context,plan.memory).text,/5 min · DBMS/);
+});
+
+test("the 45-minute action plan uses saved priorities even with browser AI present", async t => {
+  const availability = t.mock.fn(async () => "available");
+  const original = Object.getOwnPropertyDescriptor(globalThis, "LanguageModel");
+  Object.defineProperty(globalThis, "LanguageModel", { configurable:true, value:{availability} });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, "LanguageModel", original);
+    else delete globalThis.LanguageModel;
+  });
+  const day = ["AI","ML","DBMS"].map((text,id) => ({...tasks[id],text,priority:["low","high","medium"][id]}));
+  const assistant = createAssistant();
+  const ctx = contextFor(day,date,now,5);
+  const reply = await assistant.ask("I have 45 minutes. How should I study?",ctx,[]);
+  assert.deepEqual(reply.plan.blocks.map(b => [b.title,b.minutes,b.start,b.end]),
+    [["ML",20,0,20],["DBMS",15,20,35],["AI",10,35,45]]);
+  assert.match(reply.plan.reason,/ML gets 20 minutes/);
+  assert.match(reply.text,/precision and recall/);
+  assert.match(reply.text,/LEFT JOIN/);
+  assert.match(reply.text,/BFS and DFS/);
+  assert.match((await assistant.ask("What next?",ctx,[])).text,/DBMS for 15 min/);
+  assert.equal(availability.mock.callCount(),0);
+  assistant.close();
+});
+
+test("integer minute allocations cover all open missions and exactly exhaust the budget", () => {
+  for (let n=3; n<=100; n++) {
+    const result = planAnswer("Plan "+n+" minutes",context);
+    assert.equal(result.plan.blocks.length,3);
+    assert.equal(result.plan.blocks.reduce((sum,b)=>sum+b.minutes,0),n);
+    assert.ok(result.plan.blocks.every(b=>b.minutes>=1));
+  }
+  assert.match(planAnswer("Plan 2 minutes",context).text,/at least 3 minutes/);
+  assert.equal(planAnswer("Plan 1 hour 30 minutes",context).plan.budget,90);
 });

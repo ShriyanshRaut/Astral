@@ -9,17 +9,17 @@ export const topics = {
   databases: {
     match: /\b(?:dbms|rdbms|sql)\b/i,
     examples: ["Database management systems and SQL", "Practice relational queries, joins and database normalization"],
-    minutes: 20, step: "Write a query against two small tables and predict the result before running it.",
+    minutes: 20, step: "Write a LEFT JOIN for two small tables. Predict which rows survive, then check the result.",
   },
   intelligence: {
     match: /^(?:(?:study|review|revise) )?(?:ai|artificial intelligence)$/i,
     examples: ["Artificial intelligence concepts", "Study search algorithms and intelligent agents"],
-    minutes: 15, step: "Pick one AI concept and explain it with an example from memory.",
+    minutes: 15, step: "Trace BFS and DFS on the same small graph. Compare the visit order without looking at your notes.",
   },
   learning: {
     match: /^(?:(?:study|review|revise) )?(?:ml|machine learning)$/i,
     examples: ["Machine learning and model evaluation", "Practice training and testing a classifier"],
-    minutes: 25, step: "Pick a model and explain what it learns, how you’d test it and where it might fail.",
+    minutes: 25, step: "Sketch a confusion matrix from memory. Calculate precision and recall, then explain why they differ.",
   },
   math: {
     match: /\b(?:linear algebra|calculus|discrete math)\b/i,

@@ -1,4 +1,4 @@
-import { factualAnswer, planAnswer } from "./chat.js";
+import { factualAnswer, isPlanning, planAnswer } from "./chat.js";
 
 // Only use an already installed, on-device language model. No hidden model
 // downloads through the Prompt API, API keys or external chat endpoints.
@@ -40,10 +40,10 @@ export function createAssistant() {
       const fact = factualAnswer(question, context);
       if (fact) return {text:fact, source:"Daily summary"};
       const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(20000)]);
-      if (context.day.length <= 40) {
+      if (!isPlanning(question) && context.day.length <= 40) {
         try {
           const text = await nativeReply(question, context, history, signal);
-          if (text?.trim()) return {text, source:"Browser AI"};
+          if (text?.trim()) return {text:text.replace(/\*\*/g, ""), source:"Browser AI"};
         } catch { /* The local planner still works without the Prompt API. */ }
       }
       let matches;
@@ -58,7 +58,7 @@ export function createAssistant() {
       }
       const result = planAnswer(question, context, memory, matches);
       memory = result.memory;
-      return {text:result.text, source: matches ? "MiniLM · Guided plan" : "Basic plan"};
+      return {text:result.text, plan:result.plan, source: matches ? "MiniLM · Guided plan" : "Basic plan"};
     },
   };
 }
