@@ -1,3 +1,4 @@
+import { recordCompletion } from "../lib/analytics.js";
 import { validSchedule } from "../lib/schedule.js";
 import { createStore } from "zustand/vanilla";
 import { persist, createJSONStorage } from "zustand/middleware";
@@ -135,7 +136,7 @@ export function createAccountStore(client, owner, storage) {
 
     return {
       ...preferences(), tasks: [], writeRevision: 0, liveStatus: null, sessionExpired: false, busy: false, refreshing: false, loaded: false, syncStatus: "loading",
-      error: null, pendingId: null,
+      analyticsError: false, error: null, pendingId: null,
       setSettings: update => set(s => ({ settings: update(s.settings) })),
       setTheme: theme => set({ theme }),
       dispose() {
@@ -180,6 +181,10 @@ export function createAccountStore(client, owner, storage) {
         const row = checked(await query.select(COLUMNS).abortSignal(signal).single());
         if (row.id !== id || row.completed !== !task.completed) throw new Error("Unexpected update");
         const updated = fromRow(row, owner);
+        if (!lifetime.signal.aborted) {
+          try { recordCompletion(browserStorage(), owner, updated); }
+          catch { set({analyticsError:true}); } // Local reporting cannot invalidate a confirmed write.
+        }
         return tasks.map(t => t.id === id ? updated : t);
       }),
       rescheduleTask(original, date, dueTime) {

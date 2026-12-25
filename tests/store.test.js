@@ -305,3 +305,18 @@ test("reduced effects preference stays scoped to the signed-in account", () => {
   assert.equal(make()().settings.reducedEffects,true);
   assert.equal(make("other")().settings.reducedEffects,false);
 });
+
+test("only successful toggles record local completion time and reopening removes it",async()=>{
+  const {make,responses,values} = fixture();
+  const key = "astral-done-v1:"+owner+":"+task.id;
+  const state = make();
+  responses.push([task],{...task,completed:true,user_id:"other"},[task],{...task,completed:true},task);
+  await state().fetchCloudTasks();
+  assert.equal(await state().toggleTask(task.id),false);
+  assert.equal(values.has(key),false);
+  await state().fetchCloudTasks();
+  await state().toggleTask(task.id);
+  assert.equal(values.get(key),String(Date.parse(task.updated_at)));
+  await state().toggleTask(task.id);
+  assert.equal(values.has(key),false);
+});

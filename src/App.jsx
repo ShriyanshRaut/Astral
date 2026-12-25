@@ -15,6 +15,7 @@ import { watchMissionRefresh } from "./lib/missionRefresh";
 import { SyncIndicator } from "./components/SyncIndicator";
 import { PointerEffects } from "./components/PointerEffects";
 import { ScheduleDialog } from "./components/ScheduleDialog";
+import { Analytics } from "./components/Analytics";
 import { FocusMode, FocusHistory } from "./components/FocusMode";
 import { useFocus } from "./lib/useFocus";
 import { AskAstral } from "./components/AskAstral";
@@ -427,7 +428,7 @@ function WallpaperModal({ isOpen, onClose, onApply, onClear, hasCustom, t }) {
 
 export default function App({ store, user, signOut }) {
   const {
-    tasks, loaded, settings, setSettings, theme, setTheme, syncStatus, liveStatus, busy, refreshing, error, pendingId: storePending,
+    tasks, loaded, analyticsError, settings, setSettings, theme, setTheme, syncStatus, liveStatus, busy, refreshing, error, pendingId: storePending,
     addTask: saveTask, rescheduleTask, toggleTask, deleteTask, clearCompleted, fetchCloudTasks,
   } = useStore(store);
   const focus = useFocus(user.id);
@@ -743,6 +744,7 @@ export default function App({ store, user, signOut }) {
                   </MagneticButton>
 
                   <div className="mx-2 h-8 w-px bg-white/10 shrink-0"/>
+                  {loaded && <Analytics owner={user.id} tasks={tasks} history={focus.state.history} today={today} theme={t} analyticsError={analyticsError}/>}
                   <MagneticButton title="Settings" onClick={()=>setIsSettingsOpen(true)} className={`rounded-full p-2 ${t.button}`}>
                     <Settings className="h-4 w-4"/>
                   </MagneticButton>
