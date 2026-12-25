@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { activityDays, calendarGrid, chartBars, localDate, ranges, readCompletions, recordCompletion, totals } from "../src/lib/analytics.js";
+import { activityDays, calendarGrid, chartBars, localDate, ranges, readCompletions, recordCompletion, totals } from "../src/lib/productivityReports.js";
 
 test("calendar aligns Mondays, leap days and the 54th week column",()=>{
   const cells = calendarGrid("2012");

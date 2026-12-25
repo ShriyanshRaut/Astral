@@ -1,4 +1,4 @@
-import { recordCompletion } from "../lib/analytics.js";
+import { recordCompletion } from "../lib/productivityReports.js";
 import { validSchedule } from "../lib/schedule.js";
 import { createStore } from "zustand/vanilla";
 import { persist, createJSONStorage } from "zustand/middleware";

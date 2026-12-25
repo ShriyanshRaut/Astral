@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChartColumn, ChevronLeft, ChevronRight, X, CheckCircle2, Timer, CalendarDays } from "lucide-react";
-import { activityDays, calendarGrid, chartBars, completionPrefix, localDate, periodStart, ranges, readCompletions, totals } from "../lib/analytics";
+import { activityDays, calendarGrid, chartBars, completionPrefix, localDate, periodStart, ranges, readCompletions, totals } from "../lib/productivityReports.js";
 import { durationLabel } from "../lib/focus";
 
 const fmt = (iso,options) => localDate(iso).toLocaleDateString("en-US",options);

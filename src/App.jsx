@@ -15,7 +15,7 @@ import { watchMissionRefresh } from "./lib/missionRefresh";
 import { SyncIndicator } from "./components/SyncIndicator";
 import { PointerEffects } from "./components/PointerEffects";
 import { ScheduleDialog } from "./components/ScheduleDialog";
-import { Analytics } from "./components/Analytics";
+import { Analytics } from "./components/ProductivityReport";
 import { FocusMode, FocusHistory } from "./components/FocusMode";
 import { useFocus } from "./lib/useFocus";
 import { AskAstral } from "./components/AskAstral";
