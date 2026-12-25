@@ -29,7 +29,7 @@ The full-week workload highlights all days tied for the most unfinished missions
 
 The collapsible summary above the mission list follows the selected calendar day. It uses all missions scheduled for that date, including those hidden by search, tags or status filters. It shows progress toward the daily goal, counts of open missions by timing, and the next timed mission. **View open** clears search and tags and selects Active.
 
-The summary reflects the current status of retained missions. Completing, clearing or moving a mission updates the summary for its scheduled date. Astral does not record the actual completion date. The summary uses local time and existing synced data without additional requests, database changes or AI services.
+The recap names finished and open missions even when none have a due time. Each group lists up to five titles with a length limit, then counts any extras. The summary reflects the current status of retained missions. Completing, clearing or moving a mission updates the summary for its scheduled date. Astral does not record the actual completion date. The summary uses local time and existing synced data without additional requests, database changes or AI services.
 
 ## AI priority
 
@@ -46,3 +46,5 @@ The preview never writes to Supabase. Applying or undoing updates only priority 
 The changes cover src/App.jsx, src/components/PriorityAdvice.jsx, src/lib/priorityModel.js, src/store/useStore.js and the priority model and store tests. Lint, the fixture build and 86 tests passed. A simulated browser verified preview ordering, completed exclusions, zero preview writes, single-priority apply and undo, filters and restoring the original order. The existing bundle size warning remains. Live verification of a priority change across two signed-in staging sessions is pending.
 
 For a live check, add two untimed Medium missions on the same day in staging, such as “Submit assignment” and “Sort photos”. Turn on AI priority. On an account without similar history, expect High and Low respectively. Apply one suggestion, confirm the saved badge updates in another session on the same account, then undo in the first window and check both badges again.
+
+The daily recap changes cover src/components/DailySummary.jsx, src/lib/dailySummary.js and tests/dailySummary.test.js. All 88 tests, lint and the fixture build passed. Simulated browser checks covered five untimed subjects, completing one under the Active filter, collapsing the summary, switching dates and previewing AI priorities.
