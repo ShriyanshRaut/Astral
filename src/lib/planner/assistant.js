@@ -1,4 +1,6 @@
-import { factualAnswer, isPlanning, planAnswer } from "./chat.js";
+import { focusAdvice } from "../focus.js";
+import { getLocalIsoDate } from "../productivity.js";
+import { factualAnswer, isPlanning, planAnswer, timeBudget } from "./chat.js";
 
 // Only use an already installed, on-device language model. No hidden model
 // downloads through the Prompt API, API keys or external chat endpoints.
@@ -51,6 +53,9 @@ export function createAssistant() {
     async ask(question, context, history) {
       const acknowledgmentText = acknowledgment(question);
       if (acknowledgmentText) return {text:acknowledgmentText};
+      if (/\b(focus (?:advice|habits|history|stats|sessions?|time)|study habits|what should i study|how (?:long|much).*focused)\b/i.test(question) && timeBudget(question) === null) {
+        return {text:focusAdvice(context.focusHistory ?? [],context.open,getLocalIsoDate()),source:"Focus history · This browser"};
+      }
       const fact = factualAnswer(question, context);
       if (fact) return {text:fact, source:"Daily summary"};
       const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(20000)]);

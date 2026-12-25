@@ -15,6 +15,8 @@ import { watchMissionRefresh } from "./lib/missionRefresh";
 import { SyncIndicator } from "./components/SyncIndicator";
 import { PointerEffects } from "./components/PointerEffects";
 import { ScheduleDialog } from "./components/ScheduleDialog";
+import { FocusMode, FocusHistory } from "./components/FocusMode";
+import { useFocus } from "./lib/useFocus";
 import { AskAstral } from "./components/AskAstral";
 import { DailySummary } from "./components/DailySummary";
 import { ProductivityInsights } from "./components/ProductivityInsights";
@@ -428,6 +430,7 @@ export default function App({ store, user, signOut }) {
     tasks, loaded, settings, setSettings, theme, setTheme, syncStatus, liveStatus, busy, refreshing, error, pendingId: storePending,
     addTask: saveTask, rescheduleTask, toggleTask, deleteTask, clearCompleted, fetchCloudTasks,
   } = useStore(store);
+  const focus = useFocus(user.id);
   const wallpaperKey = "astral-wallpaper-v2:" + user.id;
   const [customTheme, setCustomTheme] = useState(() => {
     try {
@@ -782,6 +785,7 @@ export default function App({ store, user, signOut }) {
                   <div className={`h-full rounded-full bg-gradient-to-r transition-all ${t.progress}`} style={{width: `${week.percent}%`}} />
                 </div>
                 <WeekInsights counts={counts} week={week} goal={settings.dailyGoal} theme={t} selectDay={selectDay}/>
+                <FocusHistory history={focus.state.history} start={week.days[0].iso} end={week.days[6].iso} theme={t}/>
                 <ProductivityInsights counts={counts} week={week} today={today} theme={t}
                   openActive={iso => { selectDay(iso); setFilter("active"); setQuery(""); }}/>
               </div>
@@ -937,8 +941,11 @@ export default function App({ store, user, signOut }) {
                   <button disabled={busy || !online} onClick={reloadMissions} className="ml-2 underline">Reload missions</button>
                 </div>
               )}
-              {loaded && <AskAstral key={selectedDate} tasks={dailyTasks} date={selectedDate}
-                now={now} goal={settings.dailyGoal} theme={t} synced={online && syncStatus === "synced"}/>}
+              {loaded && <div className="flex items-center flex-wrap gap-x-2">
+                <FocusMode focus={focus} tasks={dailyTasks} theme={t}/>
+                <AskAstral historyData={focus.state.history} key={selectedDate} tasks={dailyTasks} date={selectedDate}
+                now={now} goal={settings.dailyGoal} theme={t} synced={online && syncStatus === "synced"}/>
+              </div>}
               {loaded && <DailySummary tasks={dailyTasks} date={selectedDate} now={now} goal={settings.dailyGoal}
                 theme={t} showActive={() => { setFilter("active"); setQuery(""); setActiveTag(null); }}/>}
               {(due > 0 || overdue > 0) && (

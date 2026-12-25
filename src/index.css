@@ -112,3 +112,50 @@ body:has(.app-root.reduced-effects) :is(.astral-panel, #priority-dropdown) {
   background: #ffe0a3;
   color: #241a0a;
 }
+
+body:has(.focus-screen[open]) { overflow: hidden; }
+.focus-screen[open] {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  color-scheme: dark;
+}
+.focus-screen::backdrop { background: #101019; }
+.focus-center {
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(100%, 42rem);
+  text-align: center;
+  padding: 1rem 1rem 3rem;
+  gap: clamp(14px, 2.5vh, 30px);
+}
+.focus-clock {
+  position: relative;
+  display: grid;
+  align-content: center;
+  width: clamp(182px, 35vh, 365px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, transparent 42%, color-mix(in srgb, var(--focus-color) 9%, transparent));
+}
+.focus-clock strong { font-size: clamp(36px, 7vh, 74px); }
+.focus-clock svg { position: absolute; inset: 0; width: 100%; }
+.focus-screen :is(select,input) {
+  width: 100%;
+  display: block;
+  margin-top: 6px;
+  border: 1px solid #ffffff38;
+  background: #0003;
+  border-radius: 10px;
+  padding: 10px;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.focus-screen option { color: white; background: #212026; }
+.focus-screen :focus-visible { outline: 2px solid var(--focus-color); outline-offset: 3px; }

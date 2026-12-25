@@ -43,9 +43,9 @@ export function AskAstral(props) {
 }
 
 const followUpPrompts = ["What next?", "Plan 30 minutes", "Show deadlines"];
-const initialPrompts = ["Plan my day", "Where should I start?", "Summarize my day"];
+const initialPrompts = ["Focus advice", "Plan my day", "Where should I start?", "Summarize my day"];
 
-function Chat({tasks, date, now, goal, theme, synced, close}) {
+function Chat({historyData,tasks, date, now, goal, theme, synced, close}) {
   const dialog = useRef(null);
   const messages = useRef(null);
   const assistant = useRef(null);
@@ -69,7 +69,7 @@ function Chat({tasks, date, now, goal, theme, synced, close}) {
       ? log.lastElementChild.offsetTop - 12 : log.scrollHeight;
   }, [history,pending]);
 
-  const context = contextFor(tasks, date, now, goal);
+  const context = {...contextFor(tasks, date, now, goal), focusHistory:historyData};
   const tail = suggesting && !pending ? completionFor(input, context.open) : "";
   function updateSuggestion(el) {
     setSuggesting(el.selectionStart === el.value.length);

@@ -7,6 +7,8 @@ export function completionFor(draft, open) {
   const prompts = [
     ...(!duration ? ["I have 45 minutes. Help me plan."] : []),
     "Plan my day",
+    "Focus advice",
+    "What should I study today?",
     "What should I do first?",
     "What next?",
     "What is due?",
