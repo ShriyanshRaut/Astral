@@ -15,6 +15,7 @@ import { watchMissionRefresh } from "./lib/missionRefresh";
 import { SyncIndicator } from "./components/SyncIndicator";
 import { PointerEffects } from "./components/PointerEffects";
 import { ScheduleDialog } from "./components/ScheduleDialog";
+import { ProductivityInsights } from "./components/ProductivityInsights";
 import { WeekInsights } from "./components/WeekInsights";
 import { ReminderSettings, ReminderDelivery } from "./components/Reminders";
 import { distinctTags, matchesTag, sortMissions } from "./lib/missionList";
@@ -779,6 +780,8 @@ export default function App({ store, user, signOut }) {
                   <div className={`h-full rounded-full bg-gradient-to-r transition-all ${t.progress}`} style={{width: `${week.percent}%`}} />
                 </div>
                 <WeekInsights counts={counts} week={week} goal={settings.dailyGoal} theme={t} selectDay={selectDay}/>
+                <ProductivityInsights counts={counts} week={week} today={today} theme={t}
+                  openActive={iso => { selectDay(iso); setFilter("active"); setQuery(""); }}/>
               </div>
 
               <div className="mt-5 grid grid-cols-3 gap-3 items-stretch">
@@ -818,7 +821,7 @@ export default function App({ store, user, signOut }) {
                 <button type="button" aria-pressed={smartEntry} disabled={draftLocked}
                   onClick={() => setSmartEntry(value => !value)}
                   className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${smartEntry ? t.activeCalendar : t.button}`}>
-                  <Sparkles size={14}/> Smart entry {smartEntry && "· On"}
+                  <Sparkles size={14}/> Smart entry · {smartEntry ? "On" : "Off"}
                 </button>
               </div>
               <div className="flex gap-3">

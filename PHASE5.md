@@ -18,3 +18,9 @@ Local checks passed for parsing, draft-only application, a single simulated save
 In the ordinary draft or after Apply fields, choose **Suggest times**. Pick one of up to three local times to fill the draft. Only **Add task** saves it. Suggestions use quarter-hour increments, leave five minutes of lead time and stay at least 30 minutes from active timed missions across all dates and filters. They favor the entered time, the current time today or 09:00 on future dates. These are reminder times. Astral has no information about mission duration or external calendars.
 
 The user confirmed Smart entry works. The suggested-time preview and single save passed a simulated browser check. Live verification of suggested times remains open.
+
+## Productivity insights
+
+Open **Orbit calendar → Productivity insights**. The four rows show weeks by Monday start date. The current week compares Monday through today across all four weeks. Past weeks use all seven days. Future weeks show workload only. A dash means no missions were scheduled in that period. Percentage point changes compare the two most recent displayed rates.
+
+The full-week workload highlights all days tied for the most unfinished missions. Selecting one clears search and tag filters and opens that day's active list. Counts reflect the current status of missions by scheduled date, including reschedules. Cleared missions disappear from the figures. No completion history or extra database writes are required.

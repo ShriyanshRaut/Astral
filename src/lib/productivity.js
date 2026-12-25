@@ -57,3 +57,27 @@ export function weekInsights(counts, week, goal) {
     previousTotal: previous.total,
   };
 }
+
+// Compare the same weekdays in each week. A future week has no elapsed days.
+export function productivityInsights(counts, week, today) {
+  const elapsed = week.days.filter(day => day.iso <= today).length;
+  const periods = [];
+  for (let offset = 3; elapsed && offset >= 0; offset--) {
+    const start = shiftDay(week.days[0].iso, -7 * offset);
+    let done = 0, total = 0;
+    for (let i = 0; i < elapsed; i++) {
+      const day = counts.get(shiftDay(start, i));
+      if (day) {
+        done += day.done;
+        total += day.total;
+      }
+    }
+    periods.push({ start, done, total, rate: total ? Math.round(100 * done / total) : null });
+  }
+  const current = periods.at(-1)?.rate;
+  const previous = periods.at(-2)?.rate;
+  const change = current == null || previous == null ? null : current - previous;
+  const peak = Math.max(...week.days.map(day => day.total - day.done));
+  const busiest = peak ? week.days.filter(day => day.total - day.done === peak) : [];
+  return { periods, change, elapsed, busiest, peak };
+}
