@@ -67,8 +67,20 @@ test("the 45-minute action plan uses saved priorities even with browser AI prese
   assert.match(reply.text,/precision and recall/);
   assert.match(reply.text,/LEFT JOIN/);
   assert.match(reply.text,/BFS and DFS/);
-  assert.match((await assistant.ask("What next?",ctx,[])).text,/DBMS for 15 min/);
+  const thanks = await assistant.ask("hmm thanks",ctx,[reply]);
+  assert.deepEqual(thanks,{text:"You’re welcome!"});
+  assert.match((await assistant.ask("Thanks, what next?",ctx,[reply,thanks])).text,/DBMS for 15 min/);
   assert.equal(availability.mock.callCount(),0);
+  assistant.close();
+});
+
+test("standalone thanks work even on an empty day, while requests still get answered", async () => {
+  const assistant = createAssistant();
+  const empty = contextFor([],date,now,5);
+  for (const message of ["thanks", "Hmm, thanks!", "OK thank you so much 🙏", "thx"]) {
+    assert.deepEqual(await assistant.ask(message,empty,[]),{text:"You’re welcome!"});
+  }
+  assert.equal((await assistant.ask("Thanks! Plan 30 minutes",context,[])).plan.budget,30);
   assistant.close();
 });
 

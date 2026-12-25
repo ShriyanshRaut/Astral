@@ -69,12 +69,35 @@ body:has(.app-root.reduced-effects) :is(.astral-panel, #priority-dropdown) {
   border-color: currentColor;
   box-shadow: 0 0 0 3px rgb(255 255 255 / 12%);
 }
-.astral-composer input {
+.astral-draft {
   flex: 1;
+  position: relative;
   min-width: 0;
+}
+.astral-composer input,
+.astral-ghost {
+  width: 100%;
   padding: 8px 10px;
+  font-family: inherit;
   font-size: 16px;
   line-height: 24px;
+  font-kerning: none;
+  font-variant-ligatures: none;
+}
+.astral-ghost {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  white-space: pre;
+  pointer-events: none;
+  user-select: none;
+  color: #bdb9b4;
+}
+.astral-ghost span {
+  visibility: hidden;
+}
+.astral-composer input {
+  display: block;
   background: transparent;
   color: #fff;
   caret-color: #fff;

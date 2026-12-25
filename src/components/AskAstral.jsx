@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { ArrowUp, MessageCircle, X } from "lucide-react";
 import { createAssistant } from "../lib/planner/assistant";
 import { contextFor } from "../lib/planner/chat";
+import { completionFor } from "../lib/planner/completion";
 
 function ActionPlan({ plan, theme }) {
   return (
@@ -41,12 +42,17 @@ export function AskAstral(props) {
   );
 }
 
+const followUpPrompts = ["What next?", "Plan 30 minutes", "Show deadlines"];
+const initialPrompts = ["Plan my day", "Where should I start?", "Summarize my day"];
+
 function Chat({tasks, date, now, goal, theme, synced, close}) {
   const dialog = useRef(null);
   const messages = useRef(null);
   const assistant = useRef(null);
   const [history,setHistory] = useState([]);
   const [input,setInput] = useState("");
+  const field = useRef(null);
+  const [suggesting,setSuggesting] = useState(false);
   const [pending,setPending] = useState(false);
   useEffect(() => {
     const node = dialog.current;
@@ -64,6 +70,25 @@ function Chat({tasks, date, now, goal, theme, synced, close}) {
   }, [history,pending]);
 
   const context = contextFor(tasks, date, now, goal);
+  const tail = suggesting && !pending ? completionFor(input, context.open) : "";
+  function updateSuggestion(el) {
+    setSuggesting(el.selectionStart === el.value.length);
+  }
+  function acceptSuggestion() {
+    setInput(input + tail);
+    setSuggesting(false);
+    field.current.focus();
+  }
+  function handleKey(event) {
+    if (!tail || event.nativeEvent.isComposing || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setSuggesting(false);
+    } else if (event.key === "Tab" && event.currentTarget.selectionStart === input.length) {
+      event.preventDefault();
+      acceptSuggestion();
+    }
+  }
   async function ask(raw) {
     const question = raw.trim();
     if (!question || pending) return;
@@ -80,8 +105,6 @@ function Chat({tasks, date, now, goal, theme, synced, close}) {
     }
   }
 
-  const prompts = history.length ? ["What next?", "Plan 30 minutes", "Show deadlines"] :
-    ["Plan my day", "Where should I start?", "Summarize my day"];
   return (
     <dialog ref={dialog} aria-labelledby="astral-chat-title" onCancel={close}
       className={`w-[30rem] max-w-[94vw] rounded-3xl border border-white/15 shadow-2xl backdrop:bg-black/60 ${theme.background}`}
@@ -107,12 +130,25 @@ function Chat({tasks, date, now, goal, theme, synced, close}) {
         </div>
         <div className="p-4 space-y-3">
           <div className="flex gap-2 flex-wrap">
-            {prompts.map(prompt => <button type="button" key={prompt} disabled={pending} onClick={() => ask(prompt)}
+            {tail ? <button id="astral-completion" type="button" onClick={acceptSuggestion}
+              className={`flex items-center gap-2 max-w-full rounded-xl px-3 py-2 text-xs ${theme.button}`}>
+              <kbd className="rounded border border-current/40 px-1">Tab</kbd>
+              <span className="truncate">{input}<strong>{tail}</strong></span>
+            </button> : (history.length ? followUpPrompts : initialPrompts).map(prompt => <button type="button" key={prompt} disabled={pending} onClick={() => ask(prompt)}
               className={`text-xs rounded-full px-3 py-2 ${theme.button}`}>{prompt}</button>)}
           </div>
           <form className="astral-composer" onSubmit={e => { e.preventDefault(); ask(input); }}>
-            <input autoFocus maxLength={500} aria-label="Ask about your missions" value={input} onChange={e => setInput(e.target.value)}
-              placeholder="I have 45 minutes. Help me plan."/>
+            <div className="astral-draft">
+              {tail && <div aria-hidden="true" className="astral-ghost"><span>{input}</span>{tail}</div>}
+              <input ref={field} autoFocus maxLength={500} aria-label="Ask about your missions"
+                aria-autocomplete="inline" aria-describedby={tail ? "astral-completion" : undefined}
+                value={input} onChange={e => {
+                  setInput(e.target.value);
+                  updateSuggestion(e.target);
+                }}
+                onSelect={e => { if (e.target.selectionStart !== input.length) setSuggesting(false); }} onKeyDown={handleKey}
+                placeholder="I have 45 minutes. Help me plan."/>
+            </div>
             <button aria-label="Send question" disabled={pending || !input.trim()}
               className={`p-2 rounded-lg disabled:opacity-40 bg-gradient-to-r ${theme.accent} ${theme.accentText}`}><ArrowUp size={18}/></button>
           </form>

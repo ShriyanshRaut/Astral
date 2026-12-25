@@ -28,6 +28,18 @@ function semanticMatch(worker, open, goal, signal) {
   });
 }
 
+// Match the whole message so “thanks, what next?” still reaches the planner.
+function acknowledgment(question) {
+  const words = question.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const message = words.replace(/^(?:(?:hm+|uh+|oh+|ah+|ok+|okay|alr|alright|cool|great|nice|got it) )+/, "");
+  if (/^(?:thanks+|thank (?:you+|u+)|thx|ty|tysm)(?: so much| a lot| for the help)?$/.test(message)) {
+    return "You’re welcome!";
+  }
+  if (/^(?:ok+|okay|alr|alright|got it|sounds good|cool|nice|great)$/.test(message)) {
+    return "👍";
+  }
+}
+
 export function createAssistant() {
   const lifetime = new AbortController();
   let worker, memory = {};
@@ -37,6 +49,8 @@ export function createAssistant() {
       worker?.terminate();
     },
     async ask(question, context, history) {
+      const acknowledgmentText = acknowledgment(question);
+      if (acknowledgmentText) return {text:acknowledgmentText};
       const fact = factualAnswer(question, context);
       if (fact) return {text:fact, source:"Daily summary"};
       const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(20000)]);
