@@ -59,7 +59,7 @@ function Chat({tasks, date, now, goal, theme, synced, close}) {
   return (
     <dialog ref={dialog} aria-labelledby="astral-chat-title" onCancel={close}
       className={`w-[30rem] max-w-[94vw] rounded-3xl border border-white/15 shadow-2xl backdrop:bg-black/60 ${theme.background}`}
-      style={{backgroundColor:theme.bg || "#171721"}}>
+      style={{backgroundColor:theme.isCustom ? "#171721" : theme.bg}}>
       <div className="flex flex-col h-[min(38rem,84vh)]">
         <header className="flex items-center gap-3 p-5 border-b border-white/10">
           <span className={`rounded-xl p-2 bg-gradient-to-br ${theme.accent} ${theme.accentText}`}><MessageCircle size={20}/></span>
@@ -72,7 +72,7 @@ function Chat({tasks, date, now, goal, theme, synced, close}) {
         <div role="log" aria-label="Conversation" ref={messages} className="flex-1 overflow-y-auto space-y-3 p-5 text-sm leading-relaxed">
           <p>{context.summary.recap || "Your day is clear."} {context.open.length > 0 && "How much time do you have?"}</p>
           {history.map(({question,text,source},i) => (
-            <div key={i} className={`w-fit max-w-[92%] rounded-2xl border p-3 whitespace-pre-wrap break-words ${question ? "ml-auto " + theme.activeCalendar : theme.card}`}>
+            <div key={i} className={`w-fit max-w-[92%] rounded-2xl border p-3 whitespace-pre-wrap break-words ${question ? "ml-auto " + theme.activeCalendar + " " + theme.accentText : theme.card}`}>
               {question || text}
               {source && <div className={`mt-2 text-[11px] ${theme.subtle}`}>{source}</div>}
             </div>
@@ -84,9 +84,9 @@ function Chat({tasks, date, now, goal, theme, synced, close}) {
             {prompts.map(prompt => <button type="button" key={prompt} disabled={pending} onClick={() => ask(prompt)}
               className={`text-xs rounded-full px-3 py-2 ${theme.button}`}>{prompt}</button>)}
           </div>
-          <form className={`flex items-center rounded-xl border p-1.5 ${theme.input}`} onSubmit={e => { e.preventDefault(); ask(input); }}>
+          <form className="astral-composer" onSubmit={e => { e.preventDefault(); ask(input); }}>
             <input autoFocus maxLength={500} aria-label="Ask about your missions" value={input} onChange={e => setInput(e.target.value)}
-              className="flex-1 min-w-0 bg-transparent px-2 py-1 text-sm" placeholder="I have 45 minutes. Help me plan."/>
+              placeholder="I have 45 minutes. Help me plan."/>
             <button aria-label="Send question" disabled={pending || !input.trim()}
               className={`p-2 rounded-lg disabled:opacity-40 bg-gradient-to-r ${theme.accent} ${theme.accentText}`}><ArrowUp size={18}/></button>
           </form>

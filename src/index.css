@@ -52,3 +52,40 @@ body:has(.app-root.reduced-effects) :is(.astral-panel, #priority-dropdown) {
 .glow-panel:hover > .panel-highlight {
   opacity: 1;
 }
+
+/* The chat dialog lives outside the dashboard. Keep the native input and
+   caret legible even when the browser defaults to light form controls. */
+.astral-composer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  background: rgb(0 0 0 / 32%);
+  border: 1px solid rgb(255 255 255 / 32%);
+  border-radius: 14px;
+  color-scheme: dark;
+}
+.astral-composer:focus-within {
+  border-color: currentColor;
+  box-shadow: 0 0 0 3px rgb(255 255 255 / 12%);
+}
+.astral-composer input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  font-size: 16px;
+  line-height: 24px;
+  background: transparent;
+  color: #fff;
+  caret-color: #fff;
+  border: 0;
+  outline: none;
+}
+.astral-composer input::placeholder {
+  color: #bdb9b4;
+  opacity: 1;
+}
+.astral-composer input::selection {
+  background: #ffe0a3;
+  color: #241a0a;
+}
