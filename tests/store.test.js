@@ -305,3 +305,54 @@ test("reduced effects preference stays scoped to the signed-in account", () => {
   assert.equal(make()().settings.reducedEffects,true);
   assert.equal(make("other")().settings.reducedEffects,false);
 });
+
+test("applying a priority and undoing it write only priority with account and version guards", async () => {
+  const { make, responses, calls, values } = fixture();
+  const state = make();
+  const changed = {...task, priority:"medium", updated_at:"2026-12-25T10:00:00Z"};
+  responses.push([task], changed, {...task,updated_at:"2026-12-25T10:01:00Z"});
+  await state().fetchCloudTasks();
+  const original = state().tasks[0];
+  assert.equal(await state().setTaskPriority(original, "invalid"), false);
+  assert.equal(await state().setTaskPriority(original, "medium"), true);
+  assert.equal(state().tasks[0].priority, "medium");
+  assert.equal(await state().setTaskPriority(state().tasks[0], "high"), true);
+  assert.equal(state().tasks[0].priority, "high");
+  assert.equal(calls.length,3);
+  for (const call of calls.slice(1)) {
+    assert.equal(call.method,"PATCH");
+    assert.equal(call.q.get("user_id"),"eq." + owner);
+    assert.equal(call.q.get("id"),"eq." + task.id);
+    assert.equal(call.q.get("date"),"eq." + task.date);
+    assert.equal(call.q.get("completed"),"not.is.true");
+  }
+  assert.deepEqual(calls[1].body, {priority:"medium"});
+  assert.equal(calls[1].q.get("priority"),"eq.high");
+  assert.equal(calls[1].q.get("updated_at"),"eq." + task.updated_at);
+  assert.deepEqual(calls[2].body, {priority:"high"});
+  assert.equal(calls[2].q.get("or"),"(priority.eq.medium,priority.is.null)");
+  assert.equal(calls[2].q.get("updated_at"),"eq." + changed.updated_at);
+  assert.ok(![...values.values()].join("").includes(task.text));
+});
+
+test("stale, completed, rejected and cross-account priority changes preserve confirmed rows", async () => {
+  for (const [row,response] of [
+    [{...task,completed:true},null],
+    [{...task,updated_at:"2026-12-25T10:00:00Z"},null],
+    [task, () => Response.json({code:"PGRST116"},{status:406})],
+    [task, {...task,priority:"low",user_id:"B"}],
+    [task, {...task,priority:"critical"}],
+  ]) {
+    const { make, responses, calls } = fixture();
+    const state = make();
+    responses.push([task],[row],response);
+    await state().fetchCloudTasks();
+    const original = state().tasks[0];
+    await state().fetchCloudTasks();
+    const before = state().tasks;
+    assert.equal(await state().setTaskPriority(original,"low"),false);
+    assert.equal(state().tasks,before);
+    assert.equal(calls.length,response ? 3 : 2);
+    assert.equal(state().syncStatus,"error");
+  }
+});

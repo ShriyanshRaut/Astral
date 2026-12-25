@@ -30,3 +30,19 @@ The full-week workload highlights all days tied for the most unfinished missions
 The collapsible summary above the mission list follows the selected calendar day. It uses all missions scheduled for that date, including those hidden by search, tags or status filters. It shows progress toward the daily goal, counts of open missions by timing, and the next timed mission. **View open** clears search and tags and selects Active.
 
 The summary reflects the current status of retained missions. Completing, clearing or moving a mission updates the summary for its scheduled date. Astral does not record the actual completion date. The summary uses local time and existing synced data without additional requests, database changes or AI services.
+
+## AI priority
+
+In Missions, turn **AI priority · Off** on. Open missions in the selected, filtered view are ranked first. The colored badge shows the saved priority. The line below shows rank, proposed level and reason. Choose **Apply** on a single card to save the proposal. **Undo** restores its previous priority while the same card and saved revision are still in view. Turning the preview off restores the previous sort. Choosing another sort exits the preview. Neither action reverts saved changes.
+
+The classifier runs in browser memory. It uses three-nearest-neighbor classification on distinct title words and tags. It weights votes by squared cosine similarity, discards weights below 0.36 and requires 65% of the retained vote. The thresholds are heuristics. The current account's retained, completed missions supply labeled examples. When they give no clear prediction, 46 built-in English examples provide a starting point. Clearing completed missions removes those personal examples. No AI endpoint, API key, additional storage, schema change or deployment setting is needed.
+
+Medium is the default level and also the only level eligible for text-based suggestions. Without a match, the saved level stands. A separate deadline rule raises timed missions that are overdue or due within an hour to at least High. Equal levels use the earliest deadline and then the previous sort. The classifier relies on overlapping words and tags. It may miss synonyms, misread negation or reflect the default Medium labels on older missions. Review the explanation before applying.
+
+The preview never writes to Supabase. Applying or undoing updates only priority through the existing account store, checking ownership, ID, date, current priority, completion state and revision. A conflict requires reloading missions. No history or model is shared across accounts.
+
+### Verification
+
+The changes cover src/App.jsx, src/components/PriorityAdvice.jsx, src/lib/priorityModel.js, src/store/useStore.js and the priority model and store tests. Lint, the fixture build and 86 tests passed. A simulated browser verified preview ordering, completed exclusions, zero preview writes, single-priority apply and undo, filters and restoring the original order. The existing bundle size warning remains. Live verification of a priority change across two signed-in staging sessions is pending.
+
+For a live check, add two untimed Medium missions on the same day in staging, such as “Submit assignment” and “Sort photos”. Turn on AI priority. On an account without similar history, expect High and Low respectively. Apply one suggestion, confirm the saved badge updates in another session on the same account, then undo in the first window and check both badges again.

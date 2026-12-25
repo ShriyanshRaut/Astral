@@ -182,6 +182,29 @@ export function createAccountStore(client, owner, storage) {
         const updated = fromRow(row, owner);
         return tasks.map(t => t.id === id ? updated : t);
       }),
+      setTaskPriority(original, priority) {
+        if (!original || !["low", "medium", "high", "critical"].includes(priority)) {
+          return Promise.resolve(false);
+        }
+        return run(async (tasks, signal) => {
+          const task = tasks.find(t => t.id === original.id);
+          if (!task || task.completed || task.updatedAt !== original.updatedAt ||
+              task.priority !== original.priority || task.date !== original.date ||
+              task.dueTime !== original.dueTime) throw new TaskConflict();
+          if (priority === task.priority) return tasks;
+          let query = client.from("tasks").update({ priority })
+            .eq("id", task.id).eq("user_id", owner).eq("date", task.date);
+          // Legacy null priorities display as medium.
+          query = task.priority === "medium" ? query.or("priority.eq.medium,priority.is.null")
+            : query.eq("priority", task.priority);
+          const row = checked(await matchSnapshot(query, task).select(COLUMNS).abortSignal(signal).single());
+          const updated = fromRow(row, owner);
+          if (updated.id !== task.id || updated.priority !== priority || updated.completed) {
+            throw new Error("Unexpected priority update");
+          }
+          return tasks.map(t => t.id === task.id ? updated : t);
+        });
+      },
       rescheduleTask(original, date, dueTime) {
         if (!original || !validSchedule(date, dueTime)) return Promise.resolve(false);
         return run(async (tasks, signal) => {
