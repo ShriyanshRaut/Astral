@@ -66,7 +66,7 @@ export function changeFocus(state, action, now) {
   }
 }
 
-export function focusStats(history, start, end) {
+export function focusStats(history, start = "0000-01-01", end = "9999-12-31") {
   const sessions = history.filter(s => {
     const day = getLocalIsoDate(new Date(s.end));
     return day >= start && day <= end;

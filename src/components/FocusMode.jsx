@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Timer, Maximize, Minimize, X, Pause, Play, Coffee, Check, SkipForward } from "lucide-react";
+import { Timer, History, ArrowLeft, Maximize, Minimize, X, Pause, Play, Coffee, Check, SkipForward } from "lucide-react";
 import { durationLabel, focusStats, formatClock, remaining } from "../lib/focus";
 import { prepareBell } from "../lib/reminderAudio";
 import { getLocalIsoDate } from "../lib/productivity";
@@ -35,11 +35,17 @@ function Countdown({active, total, compact=false}) {
 }
 
 export function FocusHistory({history,start,end,theme}) {
-  const {seconds,sessions,subjects} = focusStats(history,start,end);
+  const stats = focusStats(history,start,end);
   return <details className="mt-3 text-xs">
-    <summary className={`cursor-pointer font-semibold ${theme.subtle}`}>Focus history · {durationLabel(seconds)} this week</summary>
-    <div className={`mt-3 rounded-xl border p-3 space-y-3 ${theme.card}`}>
-      {!seconds ? <p>No focus sessions ended this week.</p> : <>
+    <summary className={`cursor-pointer font-semibold ${theme.subtle}`}>Focus history · {durationLabel(stats.seconds)} this week</summary>
+    <HistoryList stats={stats} theme={theme}/>
+  </details>;
+}
+
+function HistoryList({stats,theme,allTime=false}) {
+  const {seconds,sessions,subjects} = stats;
+  return <div className={`mt-3 rounded-xl border p-3 space-y-3 ${theme.card}`}>
+      {!seconds ? <p>{allTime ? "No focus sessions yet." : "No focus sessions ended this week."}</p> : <>
         <h3 className="font-semibold">Time by subject</h3>
         {subjects.map(row=><div key={row.subject}>
           <div className="flex justify-between gap-3"><span className="break-all">{row.subject}</span>
@@ -52,19 +58,28 @@ export function FocusHistory({history,start,end,theme}) {
         <ol className="max-h-44 overflow-auto space-y-2">
           {sessions.map((s,i)=><li key={i} className="flex justify-between gap-3">
             <span className="break-all">{s.subject} · {durationLabel(s.seconds)}{!s.complete && " · Ended early"}</span>
-            <time className="shrink-0">{new Date(s.end).toLocaleString([], {weekday:"short",hour:"2-digit",minute:"2-digit"})}</time>
+            <time className="shrink-0">{new Date(s.end).toLocaleString([], {...(allTime ? {year:"numeric",month:"short",day:"numeric"} : {weekday:"short"}),hour:"2-digit",minute:"2-digit"})}</time>
           </li>)}
         </ol>
       </>}
       <p className={theme.subtle}>Saved in this browser for your account. Breaks and pauses excluded.</p>
-    </div>
-  </details>;
+    </div>;
+
+}
+
+function AllHistory({history,theme}) {
+  const stats = focusStats(history);
+  return <>
+    <p className={theme.subtle}>All time · {durationLabel(stats.seconds)} focused</p>
+    <HistoryList stats={stats} theme={theme} allTime/>
+  </>;
 }
 
 function FocusScreen({focus,tasks,theme,close}) {
   const {state,dispatch,error} = focus;
   const {active,notice,history} = state;
   const modal = useRef(null);
+  const [showHistory,setShowHistory] = useState(false);
   const [full,setFull] = useState(false);
   const [mission,setMission] = useState(active?.mission || "");
   const [subject,setSubject] = useState(active?.subject || "");
@@ -105,7 +120,12 @@ function FocusScreen({focus,tasks,theme,close}) {
     dispatch({type:"start",work:Number(work),rest:Number(rest),mission:selected?.id || null,
       subject:subject.trim() || selected?.text || "General focus"});
   }
-  return <dialog ref={modal} aria-label="Focus Mode" onCancel={close}
+  return <dialog ref={modal} aria-label="Focus Mode" onCancel={event=>{
+      if (showHistory) {
+        event.preventDefault();
+        setShowHistory(false);
+      } else close();
+    }}
     className={`focus-screen ${theme.background}`} style={{"--focus-color":theme.isCustom?"#ddd":theme.particleColor,
       backgroundColor:theme.isCustom?"#101019":theme.bg,backgroundImage:"radial-gradient(ellipse at center,"+theme.gradBlob1+",transparent 70%)"}}>
     <header className="flex items-center gap-3 p-5">
@@ -114,7 +134,15 @@ function FocusScreen({focus,tasks,theme,close}) {
         {full?<Minimize size={17}/>:<Maximize size={17}/>}</button>}
       <button className={button} aria-label="Return to dashboard" onClick={close}><X size={17}/></button>
     </header>
-    <div className="focus-center">
+    {showHistory ? <section aria-label="Focus history" className="mx-auto w-full max-w-xl p-5 text-sm">
+      <button className={button} onClick={()=>setShowHistory(false)}><ArrowLeft size={16}/>Back to timer</button>
+      <h3 className="mt-6 text-2xl font-semibold">Focus history</h3>
+      <AllHistory history={history} theme={theme}/>
+      {error && <p role="alert">Couldn’t update history. Check browser storage and retry.</p>}
+      {history.length>0 && <button type="button" className="mt-5 rounded-full border border-red-300/30 px-4 py-2 text-red-200 hover:bg-red-400/10" onClick={()=>{
+        if (window.confirm("Clear all focus history for this account in this browser?")) dispatch({type:"clear"});
+      }}>Clear focus history</button>}
+    </section> : <div className="focus-center">
       <p className={`text-xs tracking-wide ${theme.subtle}`}>Today · {durationLabel(stats.seconds)} focused · {stats.sessions.length} sessions</p>
       {notice && <p role="status" className="font-semibold">{notice}</p>}
       {error && <p role="alert">Couldn’t save focus data. Check browser storage and retry.</p>}
@@ -144,11 +172,11 @@ function FocusScreen({focus,tasks,theme,close}) {
         </div>
         <button type="submit" className={primary+" mx-auto"}><Play size={17}/>Start focus</button>
         <p className={`text-xs ${theme.subtle}`}>Keep Astral open for alerts. Sound and desktop banners follow reminder settings. Your subject history stays in this browser.</p>
-        {history.length>0 && <button type="button" className="text-xs underline opacity-75" onClick={()=>{
-          if (window.confirm("Clear all focus history for this account in this browser?")) dispatch({type:"clear"});
-        }}>Clear focus history</button>}
+        <button type="button" className={button+" mx-auto text-sm"} onClick={()=>setShowHistory(true)}>
+          <History size={16}/>Check history
+        </button>
       </form>}
-    </div>
+    </div>}
   </dialog>;
 }
 
