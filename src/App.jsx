@@ -15,8 +15,7 @@ import { watchMissionRefresh } from "./lib/missionRefresh";
 import { SyncIndicator } from "./components/SyncIndicator";
 import { PointerEffects } from "./components/PointerEffects";
 import { ScheduleDialog } from "./components/ScheduleDialog";
-import { PriorityAdvice } from "./components/PriorityAdvice";
-import { trainPriorityModel, rankPriorities } from "./lib/priorityModel";
+import { AskAstral } from "./components/AskAstral";
 import { DailySummary } from "./components/DailySummary";
 import { ProductivityInsights } from "./components/ProductivityInsights";
 import { WeekInsights } from "./components/WeekInsights";
@@ -457,7 +456,6 @@ export default function App({ store, user, signOut }) {
   const [dueTime, setDueTime]   = useState("");
   const [query, setQuery]       = useState("");
   const [filter, setFilter]     = useState("all");
-  const [aiPriority, setAiPriority] = useState(false);
   const [sortOrder, setSortOrder] = useState("newest");
   const [activeTag, setActiveTag] = useState(null);
   const [selectedDate, setSelectedDate] = useState(() => getLocalIsoDate());
@@ -557,22 +555,12 @@ export default function App({ store, user, signOut }) {
   const dailyTasks = useMemo(() => tasks.filter(t => t.date === selectedDate), [tasks, selectedDate]);
   const uniqueTags = useMemo(() => distinctTags(dailyTasks.flatMap(t => t.tags)), [dailyTasks]);
   const tag = uniqueTags.find(label => label.toLowerCase() === activeTag?.toLowerCase()) ?? null;
-  const visibleTasks = useMemo(() => sortMissions(dailyTasks.filter(task => {
+  const filteredTasks = useMemo(() => sortMissions(dailyTasks.filter(task => {
     const matches = value => value.toLowerCase().includes(query.toLowerCase());
     return (matches(task.text) || task.tags.some(matches)) &&
       (filter==="all" || (filter==="active" && !task.completed) || (filter==="done" && task.completed)) &&
       matchesTag(task, tag);
   }), sortOrder), [dailyTasks, query, filter, tag, sortOrder]);
-  const predict = useMemo(() => aiPriority ? trainPriorityModel(tasks) : null, [aiPriority, tasks]);
-  const ranking = useMemo(() => predict ? rankPriorities(visibleTasks, predict, now) : null,
-    [visibleTasks, predict, now]);
-  const filteredTasks = ranking?.ordered ?? visibleTasks;
-
-  async function savePriority(task, priority) {
-    if (!await store.getState().setTaskPriority(task, priority)) return null;
-    return store.getState().tasks.find(item => item.id === task.id);
-  }
-
   const completedIds = filteredTasks.filter(task => task.completed).map(task => task.id);
 
   const counts = useMemo(() => countByDay(tasks), [tasks]);
@@ -935,10 +923,8 @@ export default function App({ store, user, signOut }) {
                 </div>
                 <div className="flex flex-col items-end gap-2">
                   <div className={`rounded-full border px-4 py-2 text-sm font-bold ${t.button}`}>{filteredTasks.length} {filter === "active" ? "Active" : filter === "done" ? "Done" : "Shown"}</div>
-                  <select aria-label="Sort missions" value={aiPriority ? "ai" : sortOrder}
-                    onChange={e => { setAiPriority(false); setSortOrder(e.target.value); }}
+                  <select aria-label="Sort missions" value={sortOrder} onChange={e => setSortOrder(e.target.value)}
                     className={`text-xs rounded-xl border px-2 py-1 cursor-pointer [color-scheme:dark] ${t.input}`}>
-                    {aiPriority && <option value="ai" disabled>AI ranked</option>}
                     <option value="newest">Newest first</option>
                     <option value="priority">Priority first</option>
                     <option value="time">Earliest time</option>
@@ -951,17 +937,8 @@ export default function App({ store, user, signOut }) {
                   <button disabled={busy || !online} onClick={reloadMissions} className="ml-2 underline">Reload missions</button>
                 </div>
               )}
-              <div className="mb-3 text-xs">
-                <button type="button" aria-pressed={aiPriority} onClick={() => setAiPriority(value => !value)}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-semibold ${aiPriority ? t.activeCalendar : t.button}`}>
-                  <Sparkles size={14}/> AI priority · {aiPriority ? "On" : "Off"}
-                </button>
-                {ranking && <p role="status" className={`mt-2 leading-relaxed ${t.subtle}`}>
-                  {ranking.suggestions.size
-                    ? "Ranked on this device using examples, completed missions and due times. Choose Apply to save a suggestion."
-                    : "No open missions in this view."}
-                </p>}
-              </div>
+              {loaded && <AskAstral key={selectedDate} tasks={dailyTasks} date={selectedDate}
+                now={now} goal={settings.dailyGoal} theme={t} synced={online && syncStatus === "synced"}/>}
               {loaded && <DailySummary tasks={dailyTasks} date={selectedDate} now={now} goal={settings.dailyGoal}
                 theme={t} showActive={() => { setFilter("active"); setQuery(""); setActiveTag(null); }}/>}
               {(due > 0 || overdue > 0) && (
@@ -1071,10 +1048,6 @@ export default function App({ store, user, signOut }) {
                           ))}
 
                         </div>
-                        {ranking && !task.completed && (
-                          <PriorityAdvice task={task} advice={ranking.suggestions.get(task.id)}
-                            theme={t} locked={locked} save={savePriority}/>
-                        )}
                       </div>
                       {!task.completed && (
                         <MagneticButton title="Reschedule mission" disabled={locked} strength={0.2}

@@ -8,14 +8,19 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "model:prepare": "node scripts/prepare-model.mjs",
+    "predev": "node scripts/prepare-model.mjs --optional",
+    "prebuild": "node scripts/prepare-model.mjs --optional"
   },
   "dependencies": {
+    "@huggingface/tokenizers": "0.3.0",
     "@supabase/supabase-js": "^2.107.0",
     "@tanstack/react-query": "^5.101.0",
     "framer-motion": "^12.40.0",
     "gsap": "^3.15.0",
     "lucide-react": "^1.16.0",
+    "onnxruntime-web": "1.31.1",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
     "zustand": "^5.0.14"

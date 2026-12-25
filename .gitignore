@@ -26,3 +26,6 @@ dist-ssr
 
 .env.*
 !.env.example
+
+# Checksum-verified model assets, prepared before dev/build
+/public/models/astral-751bff3/
