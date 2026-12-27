@@ -26,7 +26,7 @@ Run `npm run lint`, `npm test` and `npm run build`. The [database rehearsal](tes
 
 ## Build and verify
 
-Set `ASTRAL_PRODUCTION_REF` independently from the production project dashboard. Set `VITE_SUPABASE_URL` to the matching HTTPS project origin and `VITE_SUPABASE_ANON_KEY` to its public key. Keep `VITE_ASTRAL_REALTIME=false` until private broadcasts are verified. Vite checks release configuration when `VERCEL_ENV=production` or `ASTRAL_RELEASE=1`. Set the latter explicitly on production hosts that omit the former. Local Linux release check with production settings supplied separately:
+Set `ASTRAL_PRODUCTION_REF` independently from the production project dashboard. Set `VITE_SUPABASE_URL` to the matching HTTPS project origin and `VITE_SUPABASE_ANON_KEY` to its public key. After staging authorization and production-connected preview checks, Vercel production defaults to the verified Seoul project reference and enables private broadcasts. Set `VITE_ASTRAL_REALTIME=false` explicitly and rebuild to disable subscriptions. Preview builds do not inherit these defaults. Vite checks release configuration when `VERCEL_ENV=production` or `ASTRAL_RELEASE=1`. Set the latter explicitly on production hosts that omit the former. Local Linux release check with production settings supplied separately:
 
 ```sh
 ASTRAL_RELEASE=1 npm run build

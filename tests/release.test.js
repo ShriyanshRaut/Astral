@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
-import { checkReleaseConfig } from "../scripts/release-config.mjs";
+import { checkReleaseConfig, vercelProductionConfig } from "../scripts/release-config.mjs";
 
 const ref = "a".repeat(20);
 const config = {
@@ -28,4 +28,12 @@ test("release refuses other origins, missing settings and privileged keys withou
   }
   assert.throws(()=>checkReleaseConfig({...config,VITE_SUPABASE_URL:"https://staging.supabase.co"}),/URL/);
   assert.throws(()=>checkReleaseConfig({...config,VITE_ASTRAL_REALTIME:"yes"}),/REALTIME/);
+});
+
+test("Vercel production pins the project and respects the Realtime off switch", () => {
+  const release = vercelProductionConfig({VITE_SUPABASE_ANON_KEY:config.VITE_SUPABASE_ANON_KEY});
+  assert.equal(release.VITE_ASTRAL_REALTIME,"true");
+  assert.throws(()=>checkReleaseConfig({...release,VITE_SUPABASE_URL:config.VITE_SUPABASE_URL}),/URL/);
+  checkReleaseConfig({...release,VITE_SUPABASE_URL:`https://${release.ASTRAL_PRODUCTION_REF}.supabase.co`});
+  assert.equal(vercelProductionConfig({VITE_ASTRAL_REALTIME:"false"}).VITE_ASTRAL_REALTIME,"false");
 });

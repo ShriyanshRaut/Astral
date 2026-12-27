@@ -25,3 +25,13 @@ export function checkReleaseConfig(env) {
     throw Error("VITE_ASTRAL_REALTIME must be true or false when set.");
   }
 }
+
+// Public project identifier verified independently against the Seoul dashboard.
+// Keep the client key in the hosting environment. Explicit flags win on rollback.
+export function vercelProductionConfig(env) {
+  return {
+    ...env,
+    ASTRAL_PRODUCTION_REF: env.ASTRAL_PRODUCTION_REF ?? "biefxnbldfzyyzpefpbb",
+    VITE_ASTRAL_REALTIME: env.VITE_ASTRAL_REALTIME ?? "true",
+  };
+}
