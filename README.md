@@ -210,7 +210,7 @@ supabase/
 
 ## 🚀 Deployment
 
-Set the same two public environment variables for each deployment and register its exact origin in Supabase Auth.
+Use the matching public Supabase URL and key for each environment and register its exact origin in Supabase Auth. For production, set `ASTRAL_PRODUCTION_REF` and follow the [release checklist](PHASE9.md).
 
 Astral is optimized for deployment on:
 
@@ -238,7 +238,7 @@ Astral’s first release focuses on individual users. The [Phase 5 planner](PHAS
 | --- | --- | --- |
 | [7 · Core mission tools](PHASE7.md) | Editing, notes, checklists, recurrence, Trash, undo, JSON transfer and keyboard shortcuts | Core workflow verified on staging |
 | [8 · Desktop experience](PHASE8.md) | Optional guide, keyboard navigation, desktop layout and performance | Verified locally in Chrome and Firefox |
-| 9 · Release | Backups and restore tests, production migrations, authentication checks, release testing, deployment and rollback | Planned |
+| [9 · Release](PHASE9.md) | Backups and restore tests, production migrations, authentication checks, release testing, deployment and rollback | Local recovery rehearsal passed. Hosted verification pending |
 | 10 · Collaborative workspaces | Shared missions, invites, roles and team permissions | Deferred until after launch |
 
 Focus and reporting history currently stay in the browser. Synchronizing them across devices remains a separate follow-up.

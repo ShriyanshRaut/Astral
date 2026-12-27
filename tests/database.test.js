@@ -124,10 +124,7 @@ test("the read-only timestamp check distinguishes an active trigger from unchang
   assert.equal((await inspect()).update_trigger_enabled, false);
 });
 
-test("private task broadcasts isolate owners, coalesce bulk edits and tolerate a delivery outage", async t => {
-  const db = await database(t);
-  const broadcast = sql("migrations/20261224000200_private_task_broadcast.sql");
-  await db.exec(migrate);
+async function installRealtimeFixture(db) {
   // Local stand-in for Supabase's private message table and connection topic.
   await db.exec(`
     create schema realtime;
@@ -139,8 +136,15 @@ test("private task broadcasts isolate owners, coalesce bulk edits and tolerate a
       $$select current_setting('fixture.topic', true)$$;
     create function realtime.send(jsonb,text,text,boolean) returns void language sql as
       $$insert into realtime.messages values($3,'broadcast',$2,$4,$1)$$;
-    create policy unrelated on realtime.messages for select using(true);
   `);
+}
+
+test("private task broadcasts isolate owners, coalesce bulk edits and tolerate a delivery outage", async t => {
+  const db = await database(t);
+  const broadcast = sql("migrations/20261224000200_private_task_broadcast.sql");
+  await db.exec(migrate);
+  await installRealtimeFixture(db);
+  await db.exec("create policy unrelated on realtime.messages for select using(true)");
   const readiness = async () => (await db.query(sql("checks/realtime_readiness.sql"))).rows[0];
   assert.equal((await readiness()).policies_to_review, 1);
   await assert.rejects(db.exec(broadcast), /Review existing Realtime policies/);
@@ -225,4 +229,49 @@ test("mission tools preserve ownership and create only one next round with a fre
       assert.equal((await rows("select date from tasks where repeat_parent=$1",[children[0].id]))[0].date,"2024-03-31");
     }
   }
+});
+
+test("release rehearsal restores the original database and upgrades a separate copy", async t => {
+  const db = await database(t);
+  await installRealtimeFixture(db);
+  await db.exec(`
+    create function stamp() returns trigger language plpgsql as $$
+    begin new.updated_at := now(); return new; end $$;
+    create trigger tasks_updated_at before update on public.tasks for each row execute function stamp();
+    update public.tasks set completed=true where user_id='${B}';
+  `);
+  const inventory = async client => (await client.query(sql("checks/release_inventory.sql"))).rows[0];
+  const rows = async client => (await client.query(
+    "select id,user_id,text,completed,date,priority,tags,due_time,created_at,updated_at from public.tasks order by id"
+  )).rows;
+  const before = await inventory(db);
+  const original = await rows(db);
+  const access = (await db.query(check)).rows;
+  const backup = await db.dumpDataDir();
+  const restore = async () => {
+    const copy = new PGlite({loadDataDir:backup});
+    t.after(() => copy.close());
+    assert.deepEqual(await inventory(copy), before);
+    assert.deepEqual(await rows(copy), original);
+    assert.deepEqual((await copy.query(check)).rows, access);
+    return copy;
+  };
+  const candidate = await restore();
+  await candidate.exec(migrate);
+  await candidate.exec(sql("migrations/20261224000200_private_task_broadcast.sql"));
+  await candidate.exec(sql("migrations/20261227000100_mission_tools.sql"));
+  assert.deepEqual(await rows(candidate), original);
+  assert.deepEqual(await inventory(candidate), {
+    missions:2, owners:2, completed:1, missing_owners:0, tasks_rls:true, task_policies:4,
+    tool_fields:6, timestamp_triggers:1, repeat_triggers:1, broadcast_triggers:3, successor_index:true,
+  });
+  await candidate.exec(`set role authenticated; set fixture.uid='${A}';
+    update public.tasks set repeat_rule='daily', completed=true;`);
+  const visible = await rows(candidate);
+  assert.deepEqual(visible.map(row=>row.user_id), [A,A]);
+  assert.ok(visible.some(row=>row.date==="2026-12-25"));
+  await candidate.exec("reset role");
+  assert.equal((await candidate.query("select count(*) as n from realtime.messages where private")).rows[0].n,2);
+  // Recover the pre-upgrade state independently after exercising the new triggers.
+  await restore();
 });
