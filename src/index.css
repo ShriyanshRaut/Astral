@@ -261,3 +261,88 @@ i.heat-cell { width: 12px; }
 .mission-sheet option { background: #18171e; color: white; }
 .mission-sheet input[type=checkbox] { width: 17px; height: 17px; flex-shrink: 0; }
 .mission-sheet :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+/* Desktop dashboard */
+.workspace {
+  width: min(100%, 1560px);
+  margin-inline: auto;
+  padding: clamp(16px, 2.4vw, 36px);
+}
+.dashboard-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 22px;
+  flex-wrap: wrap;
+}
+.dashboard-tools { row-gap: 10px; }
+.dashboard-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(422px, 1fr);
+  gap: 22px;
+}
+.planner-column { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.mission-panel { scrollbar-color: #ffffff40 transparent; max-height: max(660px, calc(100dvh - 110px)); overflow: auto; scrollbar-width: thin; }
+.mission-fields { display: grid; grid-template-columns: 145px minmax(125px,1fr) 150px; gap: 10px; }
+.mission-fields > * { min-width: 0; }
+.mission-fields :is(select,input) { border: 1px solid #ffffff20; height: 38px; }
+.workspace input::placeholder { color: currentColor; opacity: .67; }
+.workspace :is(input, select), .desktop-dialog :is(input, select) { color-scheme: dark; }
+.workspace option { background:#211e1a; color:white; }
+.workspace .calendar-days button { padding-inline:4px; }
+.calendar-days [aria-current=date] { outline: 1px solid var(--accent); outline-offset: 2px; }
+[data-theme=custom] .dashboard-header { padding:16px; background:#0b0b12ce; border-radius:20px; }
+@media (max-height:820px), (max-width:1110px) {
+  .workspace { --ring-size: 98px; padding-block:16px; }
+  .dashboard-header { margin-bottom:14px; }
+  .planner-column { gap:14px; }
+  .workspace .calendar-days button { padding-block:8px; }
+  .dashboard-panels .day-metrics > .glass-card { padding:10px; }
+}
+.app-root[data-theme=beige] .calendar-days button[aria-pressed=true] { color:#211500; }
+.workspace .mission-actions { align-items: start; }
+.workspace .mission-actions button { flex-shrink:0; }
+.workspace input:not([type=checkbox]):not([type=range]) { cursor: text; }
+.workspace :disabled { opacity: .5; cursor: not-allowed; }
+.desktop-dialog {
+  margin: auto;
+  max-width: 94vw;
+  max-height: 90dvh;
+  padding: 28px;
+  border: 1px solid #ffffff26;
+  border-radius: 26px;
+  box-shadow: 0 28px 88px #0007;
+  scrollbar-width: thin;
+}
+.desktop-dialog::backdrop { background:#050509b8; }
+body:has(dialog[open]) { overflow: hidden; }
+:where(button, input, select, textarea, summary, a, [tabindex]):focus-visible {
+  outline: 2px solid currentColor !important;
+  outline-offset: 2px;
+}
+.skip-link { position:absolute; left:1rem; top:-200px; }
+.skip-link:focus { top:1rem; background:#15151d; color:white; padding:12px; border-radius:10px; z-index:99; }
+@media (max-width: 1110px) {
+  .workspace { padding:16px; }
+  .dashboard-panels { gap:14px; grid-template-columns:minmax(0,1.15fr) minmax(390px,1fr); }
+  .dashboard-tools { gap:6px; }
+  .dashboard-tools button { padding-inline:10px; }
+  .dashboard-tools > div:empty { display:none; }
+  .mission-fields { grid-template-columns:128px minmax(100px,1fr) 128px; gap:6px; }
+  .day-metrics > .glass-card { padding:10px; }
+  .day-metrics { gap:8px; }
+  .dashboard-panels .calendar-days { gap:5px; }
+  .dashboard-panels .glass-card { padding:14px; }
+  .mission-row { flex-wrap:wrap; }
+  .mission-row .mission-actions { gap:1px; }
+}
+@media (max-width: 865px) {
+  .dashboard-panels { grid-template-columns:minmax(0,1fr); }
+  .mission-panel { max-height:none; }
+  .mission-fields { grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); }
+  .calendar-body > div:first-child { flex-wrap: wrap; gap:12px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  *, *::before, *::after { animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; }
+}

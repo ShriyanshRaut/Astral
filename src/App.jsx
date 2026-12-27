@@ -1,13 +1,16 @@
 import { useEffect, createContext, useContext, useMemo, useRef, useState, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { motion, AnimatePresence, useSpring } from "framer-motion";
+import { MotionConfig, useReducedMotion, motion, AnimatePresence, useSpring } from "framer-motion";
 import {
-  Pencil, CalendarDays, Check, ChevronLeft, ChevronRight,
+  CircleHelp, Pencil, CalendarDays, Check, ChevronLeft, ChevronRight,
   Plus, Search, Sparkles, Trash2, Volume2, VolumeX, SkipForward,
   Flame, Target, AlertCircle, Tag, Clock, Settings, X, User, Sliders, ShieldCheck,
   ChevronDown, ImagePlus, Trash, UploadCloud
 } from "lucide-react";
 
+import { QuickGuide } from "./components/QuickGuide";
+import { PanelDialog } from "./components/PanelDialog";
+import { missionPage, shortcutAction } from "./lib/desktop";
 import { useStore } from "zustand";
 import { themeOrder } from "./store/useStore.js";
 import { supabase } from "./lib/supabase";
@@ -183,8 +186,8 @@ function Particle({ data, color }) {
 function ProgressRing({ progress, t }) {
   const r = 52, circ = 2 * Math.PI * r;
   return (
-    <div className="relative flex items-center justify-center transition-all duration-500" style={{ width:130, height:130 , borderRadius:"9999px",boxShadow:t.ringBoxShadow}}>
-      <svg width="130" height="130" style={{ transform:"rotate(-90deg)" }}>
+    <div className="relative flex items-center justify-center transition-all duration-500" style={{ width:"min(100%, var(--ring-size, 130px))", aspectRatio:1, borderRadius:"9999px",boxShadow:t.ringBoxShadow}}>
+      <svg viewBox="0 0 130 130" width="100%" height="100%" style={{ transform:"rotate(-90deg)" }}>
         <circle cx="65" cy="65" r={r} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="8" />
         <motion.circle cx="65" cy="65" r={r} fill="none" stroke={`url(#${"progressGradient"})`}
           strokeWidth="8" strokeLinecap="round" strokeDasharray={circ}
@@ -207,7 +210,7 @@ function ProgressRing({ progress, t }) {
 
 const ReducedEffects = createContext(false);
 
-function MagneticButton({ children, className, onClick, strength=0.35, title, style, disabled }) {
+function MagneticButton({ children, className, onClick, strength=0.23, title, style, disabled, ...props }) {
   const reduced = useContext(ReducedEffects);
   const center = useRef(null);
   const x = useSpring(0,{stiffness:250,damping:24});
@@ -232,10 +235,10 @@ function MagneticButton({ children, className, onClick, strength=0.35, title, st
     y.set(0);
   }
   return (
-    <motion.button style={{x,y,...style,transitionProperty:"color, background-color, border-color, opacity"}}
+    <motion.button {...props} style={{x,y,...style,transitionProperty:"color, background-color, border-color, opacity"}}
       onMouseMove={reduced ? undefined : onMove}
       onMouseLeave={onLeave} onClick={onClick} className={className}
-      whileTap={{ scale:0.96 }} title={title} disabled={disabled}>
+      whileTap={reduced?undefined:{ scale:0.96 }} title={title} disabled={disabled}>
       {children}
     </motion.button>
   );
@@ -256,53 +259,15 @@ function GlowCard({ children, className, glowColor, transitionGlow, style }) {
 }
 
 function PrioritySelect({ value, onChange, t }) {
-  const [open, setOpen]     = useState(false);
-  const [coords, setCoords] = useState({ top:0, left:0 });
-  const btnRef = useRef(null);
-  const sel    = PRIORITY_OPTIONS.find(o=>o.value===value) || PRIORITY_OPTIONS[1];
-  const handleOpen = () => {
-    if (btnRef.current) {
-      const r = btnRef.current.getBoundingClientRect();
-      setCoords({ top:r.bottom+6, left:r.left });
-    }
-    setOpen(o=>!o);
-  };
-  useEffect(()=>{
-    const h=(e)=>{
-      const dd=document.getElementById("priority-dropdown");
-      if(btnRef.current && !btnRef.current.contains(e.target) && dd && !dd.contains(e.target)) setOpen(false);
-    };
-    document.addEventListener("click",h);
-    return ()=>document.removeEventListener("click",h);
-  },[]);
-  return (
-    <>
-      <button ref={btnRef} type="button" onClick={handleOpen}
-        className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold outline-none cursor-none transition-all duration-200 border ${t.input}`}>
-        <span className={`w-2.5 h-2.5 rounded-full ${sel.dot} shrink-0`} />
-        <span className="whitespace-nowrap">{sel.label}</span>
-        <ChevronDown className={`w-3 h-3 opacity-50 transition-transform ${open?"rotate-180":""}`} />
-      </button>
-      {open && createPortal(
-        <div className="fixed z-[999999]" style={{ top:coords.top, left:coords.left }}>
-          <motion.div id="priority-dropdown"
-            initial={{ opacity:0,y:-6,scale:0.97 }} animate={{ opacity:1,y:0,scale:1 }}
-            exit={{ opacity:0,y:-6,scale:0.97 }} transition={{ duration:0.15 }}
-            className={`min-w-[160px] rounded-xl border overflow-hidden shadow-2xl ${t.card}`}
-            style={{ backdropFilter:"blur(16px)" }}>
-            {PRIORITY_OPTIONS.map(opt=>(
-              <button key={opt.value} type="button" onClick={()=>{ onChange(opt.value); setOpen(false); }}
-                className={`w-full flex items-center gap-3 px-4 py-2.5 text-xs font-semibold transition-all cursor-none ${opt.value===value?"bg-white/10":"hover:bg-white/5"}`}>
-                <span className={`w-2.5 h-2.5 rounded-full ${opt.dot} shrink-0`} />
-                <span>{opt.label}</span>
-                {opt.value===value && <span className="ml-auto text-[10px] opacity-60">✓</span>}
-              </button>
-            ))}
-          </motion.div>
-        </div>, document.body
-      )}
-    </>
-  );
+  const selected = PRIORITY_OPTIONS.find(o=>o.value===value) || PRIORITY_OPTIONS[1];
+  return <label className="relative">
+    <span className={`absolute left-3 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full pointer-events-none ${selected.dot}`}/>
+    <select className={`w-full rounded-lg text-xs font-semibold py-2 pl-7 pr-6 appearance-none ${t.input}`}
+      aria-label="Mission priority" value={value} onChange={e=>onChange(e.target.value)}>
+      {PRIORITY_OPTIONS.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
+    </select>
+    <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" size={13}/>
+  </label>;
 }
 
 function WallpaperModal({ isOpen, onClose, onApply, onClear, hasCustom, t }) {
@@ -312,16 +277,31 @@ function WallpaperModal({ isOpen, onClose, onApply, onClear, hasCustom, t }) {
   const [palPreview,  setPalPreview]  = useState(null);
   const fileRef = useRef(null);
 
-  const processFile = async (file) => {
+  const imageFile = useRef(null);
+  const [imageError, setImageError] = useState("");
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+
+  const processFile = (file) => {
     if (!file || !file.type.startsWith("image/")) return;
+    imageFile.current = file;
+    setImageError("");
     setLoading(true); setPalPreview(null);
     const url = URL.createObjectURL(file);
     setPreview(url);
     const img = new Image();
     img.onload = async () => {
-      const pal = await extractPalette(img);
-      setPalPreview(pal);
+      try {
+        const pal = await extractPalette(img);
+        if (imageFile.current !== file) return;
+        setPalPreview(pal);
+        setLoading(false);
+      } catch { img.onerror(); }
+    };
+    img.onerror = () => {
+      if (imageFile.current !== file) return;
+      setPreview(null);
       setLoading(false);
+      setImageError("Couldn’t read this image. Try a different wallpaper.");
     };
     img.src = url;
   };
@@ -333,22 +313,15 @@ function WallpaperModal({ isOpen, onClose, onApply, onClear, hasCustom, t }) {
 
   const handleApply = () => {
     if (!preview || !palPreview) return;
-    onApply(preview, palPreview);
+    onApply(imageFile.current, palPreview);
     onClose();
   };
 
   if (!isOpen) return null;
   const swatch = (c) => c ? `rgb(${c[0]},${c[1]},${c[2]})` : "#888";
 
-  return createPortal(
-    <motion.div initial={{ opacity:0 }} animate={{ opacity:1 }} exit={{ opacity:0 }}
-      className="fixed inset-0 z-[99990] flex items-center justify-center bg-black/70 backdrop-blur-sm px-4"
-      onClick={e=>e.target===e.currentTarget && onClose()}>
-      <motion.div initial={{ scale:0.93,opacity:0,y:24 }} animate={{ scale:1,opacity:1,y:0 }}
-        exit={{ scale:0.93,opacity:0,y:24 }}
-        className={`astral-panel w-full max-w-lg rounded-[2rem] border p-8 shadow-2xl relative ${t.card}`}>
-
-        <button onClick={onClose}
+  return <PanelDialog label="Custom wallpaper" theme={t} close={onClose} wide>
+        <button aria-label="Close wallpaper" onClick={onClose}
           className={`absolute top-6 right-6 p-2 rounded-full border transition-all hover:bg-white/10 ${t.button}`}>
           <X className="w-5 h-5" />
         </button>
@@ -360,12 +333,12 @@ function WallpaperModal({ isOpen, onClose, onApply, onClear, hasCustom, t }) {
           Upload any image — the UI adapts its glow, cursor aura, and accents to match.
         </p>
 
-        <div
+        <button type="button" aria-label="Choose wallpaper"
           onDragOver={e=>{ e.preventDefault(); setDragging(true); }}
           onDragLeave={()=>setDragging(false)}
           onDrop={handleDrop}
           onClick={()=>fileRef.current?.click()}
-          className={`relative rounded-2xl border-2 border-dashed transition-all duration-300 cursor-pointer overflow-hidden
+          className={`relative block w-full rounded-2xl border-2 border-dashed transition-all duration-300 cursor-pointer overflow-hidden
             ${dragging ? "border-white/60 scale-[1.02]" : "border-white/20 hover:border-white/40"}
             ${preview ? "h-52" : "h-40 flex items-center justify-center"}`}>
           {preview ? (
@@ -382,9 +355,10 @@ function WallpaperModal({ isOpen, onClose, onApply, onClear, hasCustom, t }) {
               <span className="text-xs opacity-60">PNG, JPG, WEBP — any wallpaper</span>
             </div>
           )}
-        </div>
+        </button>
         <input ref={fileRef} type="file" accept="image/*" className="hidden"
-          onChange={e=>processFile(e.target.files[0])} />
+          onChange={e=>{ processFile(e.target.files[0]); e.target.value=""; }} />
+        {imageError && <p role="alert">{imageError}</p>}
 
         <AnimatePresence>
           {palPreview && !loading && (
@@ -416,16 +390,13 @@ function WallpaperModal({ isOpen, onClose, onApply, onClear, hasCustom, t }) {
             {loading ? "Extracting…" : "Apply Wallpaper"}
           </MagneticButton>
           {hasCustom && (
-            <MagneticButton onClick={()=>{ onClear(); onClose(); }}
+            <MagneticButton title="Remove wallpaper" onClick={()=>{ onClear(); onClose(); }}
               className={`rounded-xl px-4 py-3 text-sm hover:bg-red-500/20 hover:text-red-400 hover:border-red-400/40 ${t.button}`}>
               <Trash className="w-4 h-4" />
             </MagneticButton>
           )}
         </div>
-      </motion.div>
-    </motion.div>,
-    document.body
-  );
+  </PanelDialog>;
 }
 
 export default function App({ store, user, signOut }) {
@@ -438,6 +409,10 @@ export default function App({ store, user, signOut }) {
   const [editor,setEditor] = useState(null);
   const [showTrash,setShowTrash] = useState(false);
   const [undo,setUndo] = useState([]);
+  const [guide,setGuide] = useState(false);
+  const [pagination,setPagination] = useState({page:1});
+  const systemReduced = useReducedMotion();
+  const reduced = systemReduced || settings.reducedEffects;
   const titleField = useRef(null);
   const searchField = useRef(null);
   const focus = useFocus(user.id);
@@ -517,7 +492,7 @@ export default function App({ store, user, signOut }) {
 
   useEffect(()=>{
     if(!audioRef.current) return;
-    audioRef.current.load();
+    if (audioOn) audioRef.current.load();
     if(audioOn) audioRef.current.play().catch(()=>setAudioOn(false));
     else audioRef.current.pause();
   },[audioOn,trackIndex]);
@@ -540,12 +515,12 @@ export default function App({ store, user, signOut }) {
     },80);
   };
 
-  const applyWallpaper=(imageUrl, palette)=>{
+  const applyWallpaper=(file, palette)=>{
     setOutgoingTheme(theme);
     setIsChangingTheme(true);
-    fetch(imageUrl).then(r=>r.blob()).then(blob=>new Promise((res,reject)=>{
-      const reader=new FileReader(); reader.onload=()=>res(reader.result); reader.onerror=()=>reject(reader.error); reader.readAsDataURL(blob);
-    })).then(base64=>{
+    new Promise((res,reject)=>{
+      const reader=new FileReader(); reader.onload=()=>res(reader.result); reader.onerror=()=>reject(reader.error); reader.readAsDataURL(file);
+    }).then(base64=>{
       const built=buildCustomTheme(base64, palette);
       setCustomTheme(built);
       try {
@@ -574,7 +549,9 @@ export default function App({ store, user, signOut }) {
       (filter==="all" || (filter==="active" && !task.completed) || (filter==="done" && task.completed)) &&
       matchesTag(task, tag);
   }), sortOrder), [dailyTasks, query, filter, tag, sortOrder]);
-  const completedIds = filteredTasks.filter(task => task.completed).map(task => task.id);
+  const view = JSON.stringify([selectedDate,filter,tag,query,sortOrder]);
+  const {items:visibleTasks,page,pages} = missionPage(filteredTasks,pagination.view===view ? pagination.page : 1);
+  const completedIds = visibleTasks.filter(task => task.completed).map(task => task.id);
 
   const counts = useMemo(() => countByDay(tasks), [tasks]);
   const week = useMemo(() => weekSummary(counts, selectedDate), [counts, selectedDate]);
@@ -637,10 +614,10 @@ export default function App({ store, user, signOut }) {
 
   useEffect(()=>{
     function shortcut(e) {
-      if (e.defaultPrevented || e.isComposing || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ||
-        isSettingsOpen || isWallpaperOpen || document.querySelector("dialog[open]") ||
-        e.target?.closest?.("input,textarea,select,[contenteditable]")) return;
-      const target = e.key === "/" ? searchField.current : e.key === "n" ? titleField.current : null;
+      if (isSettingsOpen || isWallpaperOpen || document.querySelector("dialog[open]")) return;
+      const action=shortcutAction(e);
+      if (action==="guide") { e.preventDefault(); setGuide(true); }
+      const target = action==="search" ? searchField.current : action==="compose" ? titleField.current : null;
       if (target) { e.preventDefault(); target.focus(); }
     }
     window.addEventListener("keydown",shortcut);
@@ -663,19 +640,25 @@ export default function App({ store, user, signOut }) {
     }
   }
   const restorable=undo.filter(id=>trash.some(task=>task.id===id));
+  function changePage(page) {
+    setPagination({view,page});
+    searchField.current?.focus();
+  }
   const cardTransitionGlow=isChangingTheme?t.transitionBoxShadow:undefined;
   const accentStyle=customTheme?.accentGradient?{ background:customTheme.accentGradient, color:"#fff" }:undefined;
 
   return (
-    <ReducedEffects.Provider value={settings.reducedEffects}>
+    <MotionConfig reducedMotion={reduced?"always":"never"}>
+    <ReducedEffects.Provider value={reduced}>
+      {guide && <QuickGuide theme={t} close={()=>setGuide(false)} compose={()=>titleField.current?.focus()}/>}
       <ReminderDelivery owner={user.id} minute={minute} due={online && syncStatus === "synced" && due > 0} />
       {editor && <MissionEditor task={editor} theme={t} close={()=>setEditor(null)} locked={locked} error={error} save={saveEdit}/>}
       {showTrash && <TrashSheet tasks={trash} theme={t} close={()=>setShowTrash(false)} locked={locked} error={error}
         restore={restoreTasks} remove={deleteTask}/>}
       {editing && <ScheduleDialog task={editing} today={today} theme={t} locked={locked}
         close={() => setEditing(null)} save={saveSchedule}/>}
-      <div className={`app-root ${settings.reducedEffects ? "reduced-effects" : ""} min-h-screen overflow-hidden cursor-none flex items-center justify-center ${t.background}`}
-        style={{ backgroundColor: customTheme?"transparent":t.bg }}>
+      <div data-theme={customTheme ? "custom" : theme} className={`app-root ${reduced ? "reduced-effects" : ""} min-h-screen cursor-none ${t.background}`}
+        style={{ backgroundColor: customTheme?"#101015":t.bg,"--accent":customTheme?"#fff":t.particleColor }}>
         <style>{`
           @keyframes floatParticle {
             0%{transform:translate(0,0) scale(1);} 33%{transform:translate(15px,-35px) scale(1.2);}
@@ -687,7 +670,7 @@ export default function App({ store, user, signOut }) {
           input[type=range]::-webkit-slider-thumb{height:18px;width:18px;border-radius:50%;background:#fff;-webkit-appearance:none;margin-top:-6px;box-shadow:0 0 10px rgba(255,255,255,0.5);}
         `}</style>
 
-        <audio ref={audioRef} src={AUDIO_TRACKS[trackIndex].url} loop />
+        <audio ref={audioRef} preload="none" src={audioOn?AUDIO_TRACKS[trackIndex].url:undefined} loop />
 
         {customTheme?.wallpaperUrl && (
           <>
@@ -696,43 +679,34 @@ export default function App({ store, user, signOut }) {
                 inset:"-40px",
                 backgroundImage:`url(${customTheme.wallpaperUrl})`,
                 backgroundSize:"cover", backgroundPosition:"center",
-                transform: settings.reducedEffects ? "none" : "scale(1.06)",
-                willChange:settings.reducedEffects ? "auto" : "transform",
+                transform: reduced ? "none" : "scale(1.06)",
+                willChange:reduced ? "auto" : "transform",
               }} />
             <div className="pointer-events-none fixed inset-0 z-[1]"
               style={{ background:"radial-gradient(ellipse at center,rgba(0,0,0,0.2) 0%,rgba(0,0,0,0.55) 100%)" }} />
           </>
         )}
 
-        <PointerEffects theme={t} custom={!!customTheme} wallpaper={wallpaperRef} reduced={settings.reducedEffects}/>
-        {!settings.reducedEffects && (
+        <PointerEffects theme={t} custom={!!customTheme} wallpaper={wallpaperRef} reduced={reduced}/>
+        {!reduced && (
           <div className="pointer-events-none fixed inset-0 z-[3] overflow-hidden">
             {PARTICLES.map((p,i)=><Particle key={i} data={p} color={t.particleColor} />)}
           </div>
         )}
 
-        <div className={`dashboard-panels ${customTheme ? "has-wallpaper" : ""} flex w-full max-w-[1380px] items-stretch gap-6 px-5 py-5 scale-[0.95] origin-top relative z-10`}>
-
-          <div className="min-w-0 flex-1 flex flex-col gap-5">
-            <GlowCard glowColor={t.cardHoverGlow} transitionGlow={cardTransitionGlow}
-              className={`glass-card flex-1 rounded-[1.4rem] border p-5 ${t.card}`}>
-
-              <div className="mb-6 flex flex-wrap gap-y-3 items-start justify-between">
-                <div>
-                  <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/10 px-3 py-2 text-xs">
-                    <Sparkles className="h-3.5 w-3.5" /> Welcome back, {settings.userName}.
-                  </div>
-                  <h1 className="text-3xl font-black tracking-tight leading-tight">Astral ✨</h1>
-                  <p className={`mt-3 text-base ${t.subtle}`}>
-                    {customTheme
-                      ? "Your universe. Your wallpaper. Your rules."
-                      : "Mission control for focus, flow, and deep work."}
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-4 z-50">
+        <div className="workspace relative z-10">
+          <a href="#mission-search" className="skip-link">Skip to mission search</a>
+          <header className="dashboard-header">
+            <div className="flex items-center gap-3 min-w-0">
+              <img alt="" src="/favicon.svg" width="44" height="44"/>
+              <div className="min-w-0">
+                <h1 className="text-2xl font-bold tracking-tight">Astral</h1>
+                <p className={`text-xs truncate max-w-52 ${t.subtle}`}>Welcome back, {settings.userName}.</p>
+              </div>
+            </div>
+            <div className="dashboard-tools flex items-center flex-wrap gap-2">
                   <SyncIndicator liveStatus={liveStatus} status={online ? syncStatus : "offline"} onRefresh={reloadMissions} disabled={busy || !online} />
-                  <MagneticButton onClick={()=>setAudioOn(a=>!a)} className={`rounded-full p-2 ${t.button}`}>
+                  <MagneticButton title={audioOn?"Mute ambience":"Play ambience"} aria-pressed={audioOn} onClick={()=>setAudioOn(a=>!a)} className={`rounded-full p-2 ${t.button}`}>
                     {audioOn?<Volume2 className="h-4 w-4"/>:<VolumeX className="h-4 w-4"/>}
                   </MagneticButton>
                   <AnimatePresence>
@@ -754,7 +728,7 @@ export default function App({ store, user, signOut }) {
         <div className="flex items-center gap-2 pl-2">
           {themeOrder.map(th=>(
             <MagneticButton
-              key={th}
+              key={th} aria-pressed={theme===th&&!customTheme}
               onClick={()=>changeTheme(th)}
               className={`rounded-full px-4 py-2 text-sm transition-all duration-300 ${
                 theme===th&&!customTheme
@@ -768,7 +742,7 @@ export default function App({ store, user, signOut }) {
         </div>
                   <MagneticButton
                     onClick={()=>setIsWallpaperOpen(true)}
-                    className={`min-w-[130px] rounded-full px-6 py-2 text-sm font-semibold flex items-center justify-center gap-2 transition-all duration-300 ${
+                    className={`rounded-full px-4 py-2 text-sm font-semibold flex items-center justify-center gap-2 transition-all duration-300 ${
                       customTheme
                         ? "border border-white/40 bg-white/15 text-white backdrop-blur-xl"
                         : t.button
@@ -785,13 +759,17 @@ export default function App({ store, user, signOut }) {
 
                   <div className="mx-2 h-8 w-px bg-white/10 shrink-0"/>
                   {loaded && <Analytics owner={user.id} tasks={tasks} history={focus.state.history} today={today} theme={t} analyticsError={analyticsError}/>}
+                  <button title="Quick guide (?)" aria-label="Quick guide" aria-keyshortcuts="?" className={`rounded-full p-2 ${t.button}`} onClick={()=>setGuide(true)}><CircleHelp size={16}/></button>
                   <MagneticButton title="Settings" onClick={()=>setIsSettingsOpen(true)} className={`rounded-full p-2 ${t.button}`}>
                     <Settings className="h-4 w-4"/>
                   </MagneticButton>
-                </div>
-              </div>
-
-              <div className={`rounded-[1.4rem] border p-4 ${t.card}`}>
+            </div>
+          </header>
+        <main className={`dashboard-panels ${customTheme ? "has-wallpaper" : ""}`}>
+          <div className="planner-column">
+            <GlowCard glowColor={t.cardHoverGlow} transitionGlow={cardTransitionGlow}
+              className={`glass-card calendar-card rounded-[1.4rem] border p-5 ${t.card}`}>
+              <div className="calendar-body">
                 <div className="mb-5 flex items-center justify-between">
                   <div>
                     <div className="flex items-center gap-2 text-xl font-semibold"><CalendarDays className="h-5 w-5"/> Orbit calendar</div>
@@ -803,11 +781,11 @@ export default function App({ store, user, signOut }) {
                     <MagneticButton title="Next week" onClick={()=>selectDay(shiftDay(selectedDate,7))} className={`rounded-xl p-3 ${t.button}`}><ChevronRight className="h-4 w-4"/></MagneticButton>
                   </div>
                 </div>
-                <div className="grid grid-cols-7 gap-2">
+                <div className="calendar-days grid grid-cols-7 gap-2">
                   {week.days.map(({iso, date: day, total: dayTasks, done})=>{
                     const isActive=iso===selectedDate;
                     return (
-                      <MagneticButton key={iso} title={`${iso} · ${done} of ${dayTasks} completed`} onClick={()=>selectDay(iso)} strength={0.2}
+                      <MagneticButton key={iso} aria-pressed={isActive} aria-current={iso===today?"date":undefined} title={`${iso} · ${done} of ${dayTasks} completed`} onClick={()=>selectDay(iso)} strength={0.2}
                         className={`rounded-[1rem] border p-3 transition-all duration-300 ${isActive?t.activeCalendar:t.button}`}
                         style={isActive&&customTheme?{ background:"rgba(255,255,255,0.2)", borderColor:"rgba(255,255,255,0.5)", boxShadow:`0 0 20px ${t.glowColor}` }:undefined}>
                         <div className="text-[10px] uppercase tracking-[0.2em] opacity-60">{day.toLocaleDateString("en-US",{weekday:"short"})}</div>
@@ -832,7 +810,7 @@ export default function App({ store, user, signOut }) {
                   openActive={iso => { selectDay(iso); setFilter("active"); setQuery(""); }}/>
               </div>
 
-              <div className="mt-5 grid grid-cols-3 gap-3 items-stretch">
+              <div className="day-metrics mt-5 grid grid-cols-3 gap-3 items-stretch">
                 <GlowCard glowColor={t.cardHoverGlow} transitionGlow={cardTransitionGlow}
                   className={`glass-card rounded-[1.2rem] border p-4 flex flex-col justify-center ${t.card}`}>
                   <div className={`text-[10px] uppercase font-bold tracking-widest flex items-center gap-2 mb-3 ${t.subtle}`}>
@@ -863,7 +841,7 @@ export default function App({ store, user, signOut }) {
             </GlowCard>
 
             <GlowCard glowColor={t.cardHoverGlow} transitionGlow={cardTransitionGlow}
-              className={`glass-card rounded-[1.4rem] border p-5 ${t.card} z-50`}>
+              className={`glass-card composer-card rounded-[1.4rem] border p-5 ${t.card}`}>
               <div className="mb-3 flex items-center justify-between gap-2 flex-wrap">
                 <span className={`text-xs ${t.subtle}`}>New mission · {selectedDate}</span>
                 <button type="button" aria-pressed={smartEntry} disabled={draftLocked}
@@ -897,18 +875,18 @@ export default function App({ store, user, signOut }) {
                   <p className={`mt-1 ${t.subtle}`}>Apply fills the form. Review it, then choose Add task to save.</p>
                 </div>
               )}
-              <fieldset disabled={draftLocked} className="flex min-w-0 gap-2 mt-3 overflow-x-auto pb-1 no-scrollbar items-center">
+              <fieldset disabled={draftLocked} className="mission-fields min-w-0 mt-3">
                 <PrioritySelect value={priority} onChange={setPriority} t={t}/>
                 <div className="relative">
                   <Tag className="absolute left-3 top-1/2 h-3 w-3 -translate-y-1/2 opacity-50"/>
-                  <input type="text" value={tagInput} onChange={e=>setTagInput(e.target.value)}
-                    placeholder="Tags (e.g. Work, Gym)"
-                    className={`rounded-lg py-2 pl-8 pr-3 text-xs font-semibold outline-none w-36 cursor-none ${t.input}`}/>
+                  <input aria-label="Mission tags" type="text" value={tagInput} onChange={e=>setTagInput(e.target.value)}
+                    placeholder="Tags, comma separated"
+                    className={`rounded-lg py-2 pl-8 pr-3 text-xs font-semibold outline-none w-full cursor-none ${t.input}`}/>
                 </div>
                 <div className="relative">
                   <Clock className="absolute left-3 top-1/2 h-3 w-3 -translate-y-1/2 opacity-50"/>
                   <input type="time" aria-label="Mission due time" value={dueTime} onChange={e=>setDueTime(e.target.value)}
-                    className={`rounded-lg py-2 pl-8 pr-3 text-xs font-semibold outline-none cursor-none ${t.input}`}/>
+                    className={`w-full rounded-lg py-2 pl-8 pr-3 text-xs font-semibold outline-none cursor-none ${t.input}`}/>
                 </div>
               </fieldset>
               {!smartEntry && (
@@ -933,31 +911,11 @@ export default function App({ store, user, signOut }) {
                   )}
                 </div>
               )}
-              <div className="w-full h-px bg-white/10 my-4"/>
-              <div className="flex items-center gap-4">
-                <div className="relative flex-1">
-                  <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 opacity-60"/>
-                  <input ref={searchField} aria-keyshortcuts="/" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search missions, notes or tags…"
-                    className={`w-full rounded-xl border py-3 pl-11 pr-4 text-sm outline-none transition-all ${t.input} cursor-none`}/>
-                </div>
-                <div className="flex gap-2">
-                  {["all","active","done"].map(type=>(
-                    <MagneticButton key={type} onClick={()=>setFilter(type)}
-                      className={`rounded-xl px-4 py-3 text-sm transition-all ${filter===type?(customTheme?"text-white border border-white/50 bg-white/20":"bg-gradient-to-r "+t.accent+" "+t.accentText):t.button}`}
-                      style={filter===type&&accentStyle?accentStyle:undefined}>
-                      {type.charAt(0).toUpperCase()+type.slice(1)}
-                    </MagneticButton>
-                  ))}
-                </div>
-                <MagneticButton title="Remove completed missions visible on this date"
-                  disabled={locked || !completedIds.length}
-                  onClick={() => discard(completedIds.slice(0, 100), selectedDate)} className={`rounded-xl px-4 py-3 text-sm ${t.button}`}>{completedIds.length > 100 ? "Clear 100 done" : "Clear done"}</MagneticButton>
-              </div>
             </GlowCard>
           </div>
 
           <GlowCard glowColor={t.cardHoverGlow} transitionGlow={cardTransitionGlow}
-            className={`glass-card w-full max-w-[480px] min-w-[420px] self-stretch rounded-[1.4rem] border p-5 flex flex-col overflow-hidden ${t.card} z-40`}
+            className={`glass-card mission-panel min-w-0 rounded-[1.4rem] border p-5 ${t.card} z-40`}
             >
             <div className="mb-5">
               <div className="flex flex-wrap gap-2 items-center justify-between mb-4">
@@ -968,7 +926,7 @@ export default function App({ store, user, signOut }) {
                   </p>
                 </div>
                 <div className="flex flex-col items-end gap-2">
-                  <div className={`rounded-full border px-4 py-2 text-sm font-bold ${t.button}`}>{filteredTasks.length} {filter === "active" ? "Active" : filter === "done" ? "Done" : "Shown"}</div>
+                  <div className={`rounded-full border px-4 py-2 text-sm font-bold ${t.button}`}>{pages>1 ? `${visibleTasks.length} of ` : ""}{filteredTasks.length} {filter === "active" ? "Active" : filter === "done" ? "Done" : "Shown"}</div>
                   <select aria-label="Sort missions" value={sortOrder} onChange={e => setSortOrder(e.target.value)}
                     className={`text-xs rounded-xl border px-2 py-1 cursor-pointer [color-scheme:dark] ${t.input}`}>
                     <option value="newest">Newest first</option>
@@ -996,7 +954,27 @@ export default function App({ store, user, signOut }) {
                 <button className="underline" disabled={locked} onClick={()=>restoreTasks(restorable)}>Undo</button>
                 <button aria-label="Dismiss undo" onClick={()=>setUndo([])}><X size={15}/></button>
               </div>}
-              {loaded && <DailySummary tasks={dailyTasks} date={selectedDate} now={now} goal={settings.dailyGoal}
+              <div className="mission-search flex flex-wrap items-center gap-2 mb-3">
+                <div className="relative min-w-0 basis-full">
+                  <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 opacity-60"/>
+                  <input id="mission-search" aria-label="Search missions" ref={searchField} aria-keyshortcuts="/" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search missions, notes or tags…"
+                    className={`w-full rounded-xl border py-3 pl-11 pr-10 text-sm outline-none transition-all ${t.input} cursor-none`}/>
+                  {query && <button aria-label="Clear search" onClick={()=>{setQuery("");searchField.current.focus();}} className="absolute right-3 top-1/2 -translate-y-1/2"><X size={16}/></button>}
+                </div>
+                <div className="flex gap-2 mr-auto">
+                  {["all","active","done"].map(type=>(
+                    <MagneticButton key={type} aria-pressed={filter===type} onClick={()=>setFilter(type)}
+                      className={`rounded-xl px-3 py-2 text-xs transition-all ${filter===type?(customTheme?"text-white border border-white/50 bg-white/20":"bg-gradient-to-r "+t.accent+" "+t.accentText):t.button}`}
+                      style={filter===type&&accentStyle?accentStyle:undefined}>
+                      {type.charAt(0).toUpperCase()+type.slice(1)}
+                    </MagneticButton>
+                  ))}
+                </div>
+                <MagneticButton title="Remove completed missions on this page"
+                  disabled={locked || !completedIds.length}
+                  onClick={() => discard(completedIds, selectedDate)} className={`rounded-xl px-3 py-2 text-xs ${t.button}`}>{pages>1 ? "Clear done on page" : "Clear done"}</MagneticButton>
+              </div>
+              {loaded && dailyTasks.length>0 && <DailySummary tasks={dailyTasks} date={selectedDate} now={now} goal={settings.dailyGoal}
                 theme={t} showActive={() => { setFilter("active"); setQuery(""); setActiveTag(null); }}/>}
               {(due > 0 || overdue > 0) && (
                 <button className={`mb-3 w-full flex items-center gap-2 rounded-xl p-3 text-xs font-semibold ${t.button}`}
@@ -1016,64 +994,36 @@ export default function App({ store, user, signOut }) {
               )}
             </div>
 
-            <div className="space-y-3 flex-1 overflow-y-auto overflow-x-hidden pr-1 no-scrollbar pb-10">
+            <div className="mission-list space-y-3">
               <AnimatePresence mode="popLayout">
                 {filteredTasks.length===0 ? (
                   <motion.div
                     key="empty"
-                    initial={{ opacity: 0, scale: 0.95 }}
+                    initial={false}
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0, scale: 0.95 }}
                     className={`rounded-[1.8rem] border border-dashed p-10 text-center ${t.card}`}
                   >
                     <div className="flex flex-col items-center justify-center py-8">
 
-                      <div
-                        className="mb-6 flex h-20 w-20 items-center justify-center rounded-[1.6rem]"
-                        style={
-                          accentStyle
-                            ? {
-                                ...accentStyle,
-                                borderRadius: "1.6rem",
-                                boxShadow: "0 0 35px rgba(255,255,255,0.12)",
-                              }
-                            : undefined
-                          }
-                        >
-                          {!accentStyle && (
-                            <div
-                              className={`flex h-20 w-20 items-center justify-center rounded-[1.6rem] bg-gradient-to-r ${t.accent} shadow-[0_0_35px_rgba(168,85,247,0.35)]`}
-                            >
-                              <Sparkles className="h-9 w-9 text-white" />
-                        </div>
-                      )}
-
-                      {accentStyle && (
-                        <Sparkles className="h-9 w-9 text-white" />
-                      )}
-                    </div>
-
-                    <h3 className="text-3xl font-black tracking-tight">
-                        {dailyTasks.length ? "No matching missions" : "No active protocols."}
-                    </h3>
-
-                    <p className={`mt-3 text-sm ${t.subtle}`}>
-                      {dailyTasks.length ? (
-                        <button type="button" className="underline" onClick={() => {
-                          setFilter("all"); setQuery(""); setActiveTag(null);
-                        }}>Clear search and filters</button>
-                      ) : "Your mission queue is currently empty."}
-                    </p>
-
+                      <Sparkles size={28} className={t.subtle}/>
+                      <h3 className="text-xl font-semibold mt-4">{dailyTasks.length ? "No matching missions" : tasks.length ? "Nothing scheduled" : "Plan your first mission"}</h3>
+                      <p className={`mt-2 text-sm ${t.subtle}`}>{dailyTasks.length ? "Try a different search or filter." : "Add a mission for the selected day. You can set a time or keep it flexible."}</p>
+                      <button className={`mt-5 rounded-xl px-4 py-2 text-sm font-semibold bg-gradient-to-r ${t.accent} ${t.accentText}`}
+                        onClick={()=>{ if (dailyTasks.length) { setFilter("all"); setQuery(""); setActiveTag(null); }
+                          else titleField.current?.focus(); }}>
+                        {dailyTasks.length ? "Clear search and filters" : "New mission"}
+                      </button>
+                      {!tasks.length && <button className="underline underline-offset-4 text-sm mt-4" onClick={()=>setGuide(true)}>See how Astral works</button>}
                     </div>
                   </motion.div>
                 ):(
-                  filteredTasks.map(task=>(
-                    <motion.div key={task.id} layout
-                      initial={{ opacity:0,y:12,scale:0.97 }} animate={{ opacity:1,y:0,scale:1 }}
+                  visibleTasks.map(task=>(
+                    <motion.div key={task.id} layout={!reduced && visibleTasks.length<15}
+                      initial={false} animate={{ opacity:1,y:0,scale:1 }}
                       exit={{ opacity:0,x:24,scale:0.95 }} transition={{ duration:0.28 }}
-                      className={`group flex items-start gap-4 rounded-[1.1rem] border p-4 transition-colors ${task.completed?"border-emerald-400/20 bg-emerald-400/5":t.card}`}>
-                      <MagneticButton title={task.completed ? "Reopen task" : "Complete task"} disabled={locked} strength={0.4} onClick={()=>toggleTask(task.id)}
+                      className={`mission-row group flex items-start gap-3 rounded-[1.1rem] border p-4 transition-colors ${task.completed?"border-emerald-400/20 bg-emerald-400/5":t.card}`}>
+                      <button title={task.completed ? "Reopen task" : "Complete task"} disabled={locked} onClick={()=>toggleTask(task.id)}
                         className={`mt-0.5 flex shrink-0 h-7 w-7 items-center justify-center rounded-full border transition-all ${task.completed?"border-emerald-400 bg-emerald-400 text-white shadow-[0_0_15px_rgba(52,211,153,0.4)]":t.button}`}>
                         <AnimatePresence>
                           {task.completed && (
@@ -1083,7 +1033,7 @@ export default function App({ store, user, signOut }) {
                             </motion.span>
                           )}
                         </AnimatePresence>
-                      </MagneticButton>
+                      </button>
                       <div className="flex-1 min-w-0">
                         <h3 className={`text-base font-semibold leading-tight break-words ${task.completed?"line-through opacity-50":""}`}>{task.text}</h3>
                         {task.notes && <p className={`mt-2 whitespace-pre-wrap break-words text-xs line-clamp-2 ${t.subtle}`}>{task.notes}</p>}
@@ -1117,37 +1067,38 @@ export default function App({ store, user, signOut }) {
 
                         </div>
                       </div>
-                      <div className="flex gap-1 shrink-0">
-                      <MagneticButton title="Edit mission" disabled={locked} strength={0.2} onClick={()=>setEditor(task)}
-                        className={`rounded-xl p-2 ${t.button}`}><Pencil size={16}/></MagneticButton>
+                      <div className="mission-actions flex gap-1 shrink-0">
+                      <button title="Edit mission" disabled={locked} onClick={()=>setEditor(task)}
+                        className={`rounded-xl p-2 ${t.button}`}><Pencil size={16}/></button>
                       {!task.completed && (
-                        <MagneticButton title="Reschedule mission" disabled={locked} strength={0.2}
-                          onClick={() => setEditing(task)} className={`rounded-xl p-2.5 ${t.button}`}>
+                        <button title="Reschedule mission" disabled={locked}
+                          onClick={() => setEditing(task)} className={`rounded-xl p-2 ${t.button}`}>
                           <CalendarDays className="h-4 w-4"/>
-                        </MagneticButton>
+                        </button>
                       )}
-                      <MagneticButton title="Delete task" disabled={locked} strength={0.4} onClick={()=>discard([task.id])}
-                        className={`rounded-xl p-2.5 transition-all opacity-0 focus-visible:opacity-100 group-hover:opacity-100 hover:bg-red-500/20 hover:text-red-400 hover:border-red-500/30 ${t.button}`}>
+                      <button title="Delete task" disabled={locked} onClick={()=>discard([task.id])}
+                        className={`rounded-xl p-2 transition-all opacity-70 focus-visible:opacity-100 group-hover:opacity-100 hover:bg-red-500/20 hover:text-red-400 hover:border-red-500/30 ${t.button}`}>
                         <Trash2 className="h-4 w-4"/>
-                      </MagneticButton>
+                      </button>
                       </div>
                     </motion.div>
                   ))
                 )}
               </AnimatePresence>
             </div>
+            {pages>1 && <nav aria-label="Mission pages" className="flex justify-between items-center mt-5 text-sm">
+              <button disabled={page===1} className={`px-3 py-2 rounded-lg ${t.button}`} onClick={()=>changePage(page-1)}>Previous</button>
+              <span aria-live="polite">Page {page} of {pages}</span>
+              <button disabled={page===pages} className={`px-3 py-2 rounded-lg ${t.button}`} onClick={()=>changePage(page+1)}>Next</button>
+            </nav>}
           </GlowCard>
+        </main>
         </div>
 
-        <AnimatePresence>
-          {isSettingsOpen && (
-            <motion.div initial={{ opacity:0 }} animate={{ opacity:1 }} exit={{ opacity:0 }}
-              className="fixed inset-0 z-[99990] flex items-center justify-center bg-black/60 backdrop-blur-sm px-4">
-              <motion.div initial={{ scale:0.95,opacity:0,y:20 }} animate={{ scale:1,opacity:1,y:0 }}
-                exit={{ scale:0.95,opacity:0,y:20 }}
-                className={`astral-panel w-full max-w-md max-h-[90vh] overflow-y-auto rounded-[2rem] border p-8 shadow-2xl relative ${t.card}`}>
+        {isSettingsOpen && (
+          <PanelDialog label="Settings" theme={t} close={()=>setIsSettingsOpen(false)}>
                 <button aria-label="Close settings" onClick={()=>setIsSettingsOpen(false)} className={`absolute top-6 right-6 p-2 rounded-full border ${t.button}`}><X className="w-5 h-5"/></button>
-                <h2 className="text-2xl font-black mb-8 flex items-center gap-3"><Settings className="w-6 h-6 text-cyan-400"/> System Config</h2>
+                <h2 className="text-2xl font-black mb-8 flex items-center gap-3"><Settings className="w-6 h-6 text-cyan-400"/> Settings</h2>
                 <div className="space-y-6">
                   <UserProfile user={user} signOut={signOut} buttonClass={t.button} />
                   <div className={`p-4 rounded-xl border flex items-center gap-3 justify-between ${t.input}`}>
@@ -1165,21 +1116,21 @@ export default function App({ store, user, signOut }) {
                   <MissionTransfer tasks={tasks} locked={locked} theme={t} save={importMissions}/>
                   <ReminderSettings owner={user.id} theme={t}/>
                   <div>
-                    <label className={`text-xs font-bold uppercase tracking-widest mb-2 flex items-center gap-2 ${t.subtle}`}><User className="w-4 h-4"/> Operator Designation</label>
-                    <input type="text" value={settings.userName} onChange={e=>setSettings(p=>({...p,userName:e.target.value}))}
+                    <label className={`text-xs font-bold uppercase tracking-widest mb-2 flex items-center gap-2 ${t.subtle}`}><User className="w-4 h-4"/> Display name</label>
+                    <input aria-label="Display name" maxLength={60} type="text" value={settings.userName} onChange={e=>setSettings(p=>({...p,userName:e.target.value}))}
                       className={`w-full rounded-xl border py-3 px-4 outline-none ${t.input} cursor-none`}/>
                   </div>
                   <div>
-                    <label className={`text-xs font-bold uppercase tracking-widest mb-2 flex items-center gap-2 ${t.subtle}`}><Target className="w-4 h-4"/> Daily Mission Quota</label>
+                    <label className={`text-xs font-bold uppercase tracking-widest mb-2 flex items-center gap-2 ${t.subtle}`}><Target className="w-4 h-4"/> Daily goal</label>
                     <div className="flex items-center gap-4">
-                      <button onClick={()=>setSettings(p=>({...p,dailyGoal:Math.max(1,p.dailyGoal-1)}))} className={`w-10 h-10 rounded-full border flex items-center justify-center ${t.button}`}>-</button>
+                      <button aria-label="Decrease daily goal" onClick={()=>setSettings(p=>({...p,dailyGoal:Math.max(1,p.dailyGoal-1)}))} className={`w-10 h-10 rounded-full border flex items-center justify-center ${t.button}`}>-</button>
                       <div className="text-3xl font-black w-12 text-center">{settings.dailyGoal}</div>
-                      <button onClick={()=>setSettings(p=>({...p,dailyGoal:p.dailyGoal+1}))} className={`w-10 h-10 rounded-full border flex items-center justify-center ${t.button}`}>+</button>
+                      <button aria-label="Increase daily goal" onClick={()=>setSettings(p=>({...p,dailyGoal:p.dailyGoal+1}))} className={`w-10 h-10 rounded-full border flex items-center justify-center ${t.button}`}>+</button>
                     </div>
                   </div>
                   <div>
                     <label className={`text-xs font-bold uppercase tracking-widest mb-2 flex items-center gap-2 ${t.subtle}`}><Sliders className="w-4 h-4"/> Ambient Volume</label>
-                    <input type="range" min="0" max="1" step="0.05" value={settings.volume}
+                    <input aria-label="Ambient volume" type="range" min="0" max="1" step="0.05" value={settings.volume}
                       onChange={e=>setSettings(p=>({...p,volume:parseFloat(e.target.value)}))} className="w-full mt-2 cursor-none"/>
                   </div>
                   <div className={`p-4 rounded-xl border flex items-center justify-between ${t.input}`}>
@@ -1187,17 +1138,15 @@ export default function App({ store, user, signOut }) {
                       <div className="font-bold flex items-center gap-2"><ShieldCheck className="w-4 h-4 text-emerald-400"/> Forgiving Streaks</div>
                       <div className={`text-xs mt-1 max-w-[240px] ${t.subtle}`}>Don't break the streak if today isn't over yet</div>
                     </div>
-                    <button onClick={()=>setSettings(p=>({...p,forgivingStreak:!p.forgivingStreak}))}
+                    <button aria-label="Forgiving streaks" role="switch" aria-checked={settings.forgivingStreak} onClick={()=>setSettings(p=>({...p,forgivingStreak:!p.forgivingStreak}))}
                       className={`w-14 h-8 rounded-full p-1 transition-colors ${settings.forgivingStreak?"bg-emerald-500":"bg-white/10"}`}>
                       <motion.div layout className="w-6 h-6 bg-white rounded-full shadow-md"
                         animate={{ x:settings.forgivingStreak?24:0 }} transition={{ type:"spring",stiffness:500,damping:30 }}/>
                     </button>
                   </div>
                 </div>
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+          </PanelDialog>
+        )}
       </div>
 
       <AnimatePresence>
@@ -1210,7 +1159,7 @@ export default function App({ store, user, signOut }) {
       {createPortal(
         <>
           <AnimatePresence>
-            {isChangingTheme && (
+            {!reduced && isChangingTheme && (
               <motion.div key="theme-flash"
                 initial={{ opacity:0 }} animate={{ opacity:1 }} exit={{ opacity:0 }}
                 transition={{ duration:0.18 }}
@@ -1222,5 +1171,6 @@ export default function App({ store, user, signOut }) {
         document.body
       )}
     </ReducedEffects.Provider>
+    </MotionConfig>
   );
 }

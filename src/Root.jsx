@@ -1,19 +1,19 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useStore } from "zustand";
 import { supabase } from "./lib/supabase";
 import { watchPageSession } from "./lib/session";
 import { AuthModal } from "./components/AuthModal";
 import { watchMissionRefresh } from "./lib/missionRefresh";
-import App from "./App";
+const App = lazy(()=>import("./App"));
 
 function Gate({ children, retry, signOut }) {
   return (
-    <main className="min-h-screen grid place-items-center bg-[#030712] text-white">
+    <main className="min-h-screen grid place-items-center bg-[#1a1208] text-white">
       <section className="max-w-sm rounded-3xl border border-white/10 bg-white/5 p-8 text-center">
         <h1 className="text-2xl font-black">Astral ✨</h1>
         <p className="mt-3 text-sm text-white/70" role="status">{children}</p>
-        {retry && <button className="mt-5 rounded-xl bg-violet-600 px-4 py-2" onClick={retry}>Retry</button>}
+        {retry && <button className="mt-5 rounded-xl bg-amber-300 text-black px-4 py-2" onClick={retry}>Retry</button>}
         {signOut && <button className="mt-5 ml-3 rounded-xl border border-white/20 px-4 py-2" onClick={signOut}>Sign out</button>}
       </section>
     </main>
@@ -31,7 +31,7 @@ function Dashboard({ store, user, signOut }) {
   if (!loaded) {
     return <Gate retry={!busy && error ? fetchCloudTasks : null} signOut={signOut}>{error || "Loading missions…"}</Gate>;
   }
-  return <App store={store} user={user} signOut={signOut} />;
+  return <Suspense fallback={<Gate>Opening your dashboard…</Gate>}><App store={store} user={user} signOut={signOut} /></Suspense>;
 }
 
 export default function Root() {
