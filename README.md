@@ -238,7 +238,7 @@ Astral’s first release focuses on individual users. The [Phase 5 planner](PHAS
 | --- | --- | --- |
 | [7 · Core mission tools](PHASE7.md) | Editing, notes, checklists, recurrence, Trash, undo, JSON transfer and keyboard shortcuts | Core workflow verified on staging |
 | [8 · Desktop experience](PHASE8.md) | Optional guide, keyboard navigation, desktop layout and performance | Verified locally in Chrome and Firefox |
-| [9 · Release](PHASE9.md) | Backups and restore tests, production migrations, authentication checks, release testing, deployment and rollback | Production migrations committed. Frontend verification and deployment pending |
+| [9 · Release](PHASE9.md) | Backups and restore tests, production migrations, authentication checks, release testing, deployment and rollback | Production migrations and local preview checks passed. Hosted release pending |
 | 10 · Collaborative workspaces | Shared missions, invites, roles and team permissions | Deferred until after launch |
 
 Focus and reporting history currently stay in the browser. Synchronizing them across devices remains a separate follow-up.

@@ -6,7 +6,7 @@ The operator confirmed all three production migrations committed in order. The f
 
 The operator verified the encrypted archive by restoring core records into isolated PostgreSQL 17 and rehearsing migrations there with simulated Realtime helpers. Full hosted disaster recovery remains untested.
 
-A local release preview was built against production with Realtime enabled. Both OAuth providers reported enabled. Pending checks include sign-in and private channel behavior on the release build, deployment configuration, rollback target and public deployment verification.
+A local release preview was built against production with Realtime enabled. Both OAuth providers reported enabled. The operator reported that the production-connected localhost preview passed the sign-in, mission visibility, Live indicator, editing, checklist, Trash and cross-profile sync checks. Private channel denial was tested on staging. Production channel denial, deployment configuration, rollback target and public URL verification remain open.
 
 ## Local evidence
 
