@@ -36,8 +36,11 @@ Shortcuts pause while you type or use a dialog.
 | Data | Where it lives |
 | --- | --- |
 | Missions, notes, checklists, repeat settings and Trash | Supabase PostgreSQL, scoped to the signed-in account with row-level security |
-| Preferences, wallpaper, reminder settings, focus sessions and completion history | The current browser profile and site, scoped to the account |
+| Custom wallpaper | Local by default. One compressed image per account in Supabase when you opt in |
+| Preferences, reminder settings, focus sessions and completion history | The current browser profile and site, scoped to the account |
 | Ask Astral conversation | In memory until you close the chat, change days or switch accounts |
+
+Open **Custom → Sync this wallpaper** in the browser that has your image. Other browsers signed in to that account load it when you open or return to Astral. If a browser has a local override, choose **Use account wallpaper** there. Removing the synced copy leaves local copies intact.
 
 Private Realtime channels signal when Astral should refresh missions. You can also click the sync indicator to refresh manually. Offline writes aren’t queued. If a save is interrupted, choose **Reload missions** before trying again.
 
@@ -64,6 +67,7 @@ In the Supabase SQL Editor, run the following files in order. The first script i
 2. [Restrict task access to each owner](supabase/migrations/20261224000100_harden_task_access.sql)
 3. [Install private change broadcasts](supabase/migrations/20261224000200_private_task_broadcast.sql)
 4. [Add notes, checklists, recurrence and Trash](supabase/migrations/20261227000100_mission_tools.sql)
+5. [Enable optional account wallpaper sync](supabase/migrations/20261227000200_account_wallpapers.sql)
 
 Enable Google and GitHub in Supabase Auth and allow `http://localhost:5173` as a redirect URL. For email-based staging tests, see [the staging guide](PHASE3.md).
 

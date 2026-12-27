@@ -275,3 +275,29 @@ test("release rehearsal restores the original database and upgrades a separate c
   // Recover the pre-upgrade state independently after exercising the new triggers.
   await restore();
 });
+
+test("wallpapers allow one bounded image per owner without exposing other accounts", async t => {
+  const db = await database(t);
+  await db.exec(sql("migrations/20261227000200_account_wallpapers.sql"));
+  const as = (owner,query,params=[]) => db.transaction(async tx=>{
+    await tx.exec(owner ? "set local role authenticated" : "set local role anon");
+    await tx.query("select set_config('fixture.uid',$1,true)",[owner || ""]);
+    return (await tx.query(query,params)).rows;
+  });
+  const image = "data:image/webp;base64,UklGR"+"A".repeat(40);
+  const insert = "insert into account_wallpapers values ($1,gen_random_uuid(),$2)";
+  const read = "select image from account_wallpapers";
+  await assert.rejects(as(null,read),{code:"42501"});
+  await assert.rejects(as(B,insert,[A,image]),{code:"42501"});
+  await assert.rejects(as(A,insert,[A,"https://example.invalid"]),{code:"23514"});
+  await assert.rejects(as(A,insert,[A,image+"A".repeat(900000)]),{code:"23514"});
+  await as(A,insert,[A,image]);
+  await assert.rejects(as(A,insert,[A,image]),{code:"23505"});
+  assert.deepEqual(await as(B,read),[]);
+  assert.deepEqual(await as(B,"update account_wallpapers set revision=gen_random_uuid() returning revision"),[]);
+  assert.deepEqual(await as(B,"delete from account_wallpapers returning revision"),[]);
+  await assert.rejects(as(A,"update account_wallpapers set user_id=$1",[B]),{code:"42501"});
+  assert.deepEqual(await as(A,read),[{image}]);
+  await as(A,"delete from account_wallpapers");
+  assert.deepEqual(await as(A,read),[]);
+});

@@ -2,9 +2,9 @@
 // animation queue empty when the trailing glow and ring have caught up.
 export function watchPointer(browser, layers) {
   let frame = null, last = null, moved = false;
-  let x, y, gx, gy, rx, ry;
-  function place(layer, left, top, scale = "") {
-    if (layer) layer.style.transform = `translate3d(${left}px,${top}px,0)${scale}`;
+  let x, y, gx, gy, rx, ry, lastX, lastY;
+  function place(layer, left, top) {
+    if (layer) layer.style.transform = `translate3d(${left}px,${top}px,0)`;
   }
   function draw(now) {
     frame = null;
@@ -15,7 +15,15 @@ export function watchPointer(browser, layers) {
       const dx = x - browser.innerWidth / 2, dy = y - browser.innerHeight / 2;
       place(layers.primary, dx, dy);
       place(layers.secondary, -dx, -dy);
-      place(layers.wallpaper, 24 * dx / browser.innerWidth, 24 * dy / browser.innerHeight, " scale(1.06)");
+      // Move at most 12px per axis within the 16px overscan. Avoid re-scaling
+      // the full image and submitting subpixel changes on every mouse event.
+      const wx = Math.round(24 * dx / browser.innerWidth);
+      const wy = Math.round(24 * dy / browser.innerHeight);
+      if (wx !== lastX || wy !== lastY) {
+        place(layers.wallpaper, wx, wy);
+        lastX = wx;
+        lastY = wy;
+      }
     }
     if (gx === undefined) {
       gx = rx = x;

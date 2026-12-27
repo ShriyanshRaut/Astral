@@ -33,7 +33,7 @@ test("pointer batches bursts, moves the wallpaper once per frame and sleeps at r
   assert.equal(layers.wallpaper.style.transform,undefined);
   tick();
   assert.equal(layers.ring.style.transform,"translate3d(750px,125px,0)");
-  assert.equal(layers.wallpaper.style.transform,"translate3d(6px,-6px,0) scale(1.06)");
+  assert.equal(layers.wallpaper.style.transform,"translate3d(6px,-6px,0)");
   assert.equal(layers.secondary.style.transform,"translate3d(-250px,125px,0)");
   assert.equal(pending.size,0);
   move(10,25);
@@ -60,4 +60,19 @@ test("hidden pages cancel frames and unmounted cursors ignore events", () => {
   stop();
   move(7,8);
   assert.equal(pending.size,0);
+});
+
+test("small pointer movements skip unchanged wallpaper pixels", () => {
+  const { layers, move, tick, stop } = fixture();
+  let writes = 0;
+  Object.defineProperty(layers.wallpaper.style, "transform", { set() { writes++; } });
+  move(500,250);
+  tick();
+  move(501,251);
+  tick();
+  assert.equal(writes,1);
+  move(999,499);
+  tick();
+  assert.equal(writes,2);
+  stop();
 });

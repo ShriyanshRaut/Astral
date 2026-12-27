@@ -13,6 +13,7 @@ import { PanelDialog } from "./components/PanelDialog";
 import { missionPage, shortcutAction } from "./lib/desktop";
 import { useStore } from "zustand";
 import { themeOrder } from "./store/useStore.js";
+import { useWallpaper } from "./lib/useWallpaper";
 import { supabase } from "./lib/supabase";
 import { watchMissionRefresh } from "./lib/missionRefresh";
 import { SyncIndicator } from "./components/SyncIndicator";
@@ -134,6 +135,10 @@ function buildCustomTheme(imageUrl, palette) {
   };
 }
 
+async function makeAccountTheme(image) {
+  return buildCustomTheme(image.src, await extractPalette(image));
+}
+
 function extractPalette(imgEl) {
   return new Promise((resolve) => {
     const canvas = document.createElement("canvas");
@@ -143,9 +148,9 @@ function extractPalette(imgEl) {
     const data = ctx.getImageData(0, 0, 80, 80).data;
     const buckets = {};
     for (let i = 0; i < data.length; i += 16) {
-      const r = Math.round(data[i]   / 32) * 32;
-      const g = Math.round(data[i+1] / 32) * 32;
-      const b = Math.round(data[i+2] / 32) * 32;
+      const r = Math.min(255,Math.round(data[i] / 32) * 32);
+      const g = Math.min(255,Math.round(data[i+1] / 32) * 32);
+      const b = Math.min(255,Math.round(data[i+2] / 32) * 32);
       const key = `${r},${g},${b}`;
       buckets[key] = (buckets[key] || 0) + 1;
     }
@@ -270,7 +275,7 @@ function PrioritySelect({ value, onChange, t }) {
   </label>;
 }
 
-function WallpaperModal({ isOpen, onClose, onApply, onClear, hasCustom, t }) {
+function WallpaperModal({ isOpen, onClose, onApply, onClear, hasCustom, sync, t }) {
   const [dragging,    setDragging]    = useState(false);
   const [preview,     setPreview]     = useState(null);
   const [loading,     setLoading]     = useState(false);
@@ -311,10 +316,13 @@ function WallpaperModal({ isOpen, onClose, onApply, onClear, hasCustom, t }) {
     processFile(e.dataTransfer.files[0]);
   };
 
-  const handleApply = () => {
+  const handleApply = async () => {
     if (!preview || !palPreview) return;
-    onApply(imageFile.current, palPreview);
-    onClose();
+    setLoading(true);
+    await onApply(imageFile.current, palPreview);
+    setLoading(false);
+    setPreview(null);
+    setPalPreview(null);
   };
 
   if (!isOpen) return null;
@@ -330,8 +338,28 @@ function WallpaperModal({ isOpen, onClose, onApply, onClear, hasCustom, t }) {
           <ImagePlus className="w-6 h-6" /> Custom Wallpaper
         </h2>
         <p className={`text-sm mb-6 ${t.subtle}`}>
-          Upload any image — the UI adapts its glow, cursor aura, and accents to match.
+          Apply an image here, then sync a compressed copy to your account if you want it on other devices.
         </p>
+
+        <section className="rounded-2xl border border-white/15 bg-black/15 p-4 mb-4 text-sm" aria-label="Wallpaper sync">
+          <p role="status" className="font-semibold">
+            {preview ? "Apply the preview before syncing" : sync.status==="saving" ? "Saving wallpaper…" : sync.status==="checking" ? "Checking account…"
+              : sync.status==="error" ? "Couldn’t sync. Your current wallpaper is unchanged."
+              : sync.synced ? "Using your account wallpaper" : hasCustom ? "This browser only" : "Account wallpaper"}
+          </p>
+          {sync.status==="error" && <button className="mt-2 underline" onClick={sync.refresh}>Retry</button>}
+          {!preview && sync.status==="ready" && <>
+            <p className="mt-1 text-xs opacity-80">{sync.synced
+              ? "Other signed-in devices update when you return to Astral. Choosing a theme here only changes this browser."
+              : sync.hasRemote ? "You can use the synced image or keep this browser separate."
+              : "Devices with an existing local wallpaper keep it until you choose the account wallpaper."}</p>
+            <div className="flex flex-wrap gap-2 mt-2">
+              {sync.hasLocal && !sync.synced && <button className={`rounded-xl px-3 py-2 font-semibold ${t.button}`} onClick={()=>sync.changeAccount(false)}>Sync this wallpaper</button>}
+              {sync.hasRemote && !sync.synced && <button className="underline" onClick={sync.follow}>Use account wallpaper</button>}
+              {sync.hasRemote && <button className="text-xs underline opacity-80" onClick={()=>sync.changeAccount(true)}>Remove synced copy</button>}
+            </div>
+          </>}
+        </section>
 
         <button type="button" aria-label="Choose wallpaper"
           onDragOver={e=>{ e.preventDefault(); setDragging(true); }}
@@ -384,13 +412,13 @@ function WallpaperModal({ isOpen, onClose, onApply, onClear, hasCustom, t }) {
         )}
 
         <div className="flex gap-3 mt-6">
-          <MagneticButton onClick={handleApply} disabled={!preview||!palPreview||loading}
+          <MagneticButton onClick={handleApply} disabled={!preview||!palPreview||loading||sync.status==="saving"}
             className="flex-1 rounded-xl py-3 text-sm font-bold transition-all duration-300 disabled:opacity-40 text-white"
             style={palPreview ? { background:`linear-gradient(135deg,rgb(${palPreview.primary}),rgb(${palPreview.secondary}))` } : undefined}>
             {loading ? "Extracting…" : "Apply Wallpaper"}
           </MagneticButton>
           {hasCustom && (
-            <MagneticButton title="Remove wallpaper" onClick={()=>{ onClear(); onClose(); }}
+            <MagneticButton disabled={sync.status==="saving"} title="Remove wallpaper from this browser" onClick={()=>{ onClear(); onClose(); }}
               className={`rounded-xl px-4 py-3 text-sm hover:bg-red-500/20 hover:text-red-400 hover:border-red-400/40 ${t.button}`}>
               <Trash className="w-4 h-4" />
             </MagneticButton>
@@ -416,14 +444,8 @@ export default function App({ store, user, signOut }) {
   const titleField = useRef(null);
   const searchField = useRef(null);
   const focus = useFocus(user.id);
-  const wallpaperKey = "astral-wallpaper-v2:" + user.id;
-  const [customTheme, setCustomTheme] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(wallpaperKey));
-      return saved?.wallpaperUrl?.startsWith("data:image/") ? saved : null;
-    } catch { return null; }
-  });
-  const [wallpaperError, setWallpaperError] = useState("");
+  const {theme:customTheme, setLocalTheme, error:wallpaperError, setError:setWallpaperError, sync:wallpaperSync}
+    = useWallpaper(supabase,user.id,makeAccountTheme);
   const [outgoingTheme, setOutgoingTheme] = useState(theme);
   const [online, setOnline] = useState(() => navigator.onLine);
 
@@ -497,13 +519,7 @@ export default function App({ store, user, signOut }) {
     else audioRef.current.pause();
   },[audioOn,trackIndex]);
 
-  const removeWallpaper=()=>{
-    setCustomTheme(null);
-    try {
-      localStorage.removeItem(wallpaperKey);
-      setWallpaperError("");
-    } catch { setWallpaperError("Wallpaper could not be removed from browser storage."); }
-  };
+  const removeWallpaper=()=>setLocalTheme(null);
 
   const changeTheme=(next)=>{
     if(next===theme && !customTheme) return;
@@ -518,17 +534,11 @@ export default function App({ store, user, signOut }) {
   const applyWallpaper=(file, palette)=>{
     setOutgoingTheme(theme);
     setIsChangingTheme(true);
-    new Promise((res,reject)=>{
+    return new Promise((res,reject)=>{
       const reader=new FileReader(); reader.onload=()=>res(reader.result); reader.onerror=()=>reject(reader.error); reader.readAsDataURL(file);
     }).then(base64=>{
       const built=buildCustomTheme(base64, palette);
-      setCustomTheme(built);
-      try {
-        localStorage.setItem(wallpaperKey, JSON.stringify(built));
-        setWallpaperError("");
-      } catch {
-        setWallpaperError("Wallpaper applied for this session only. Browser storage is full or unavailable.");
-      }
+      setLocalTheme(built);
     }).catch(() => setWallpaperError("Could not load that wallpaper.")).finally(() => {
       setTimeout(()=>setIsChangingTheme(false),320);
     });
@@ -676,10 +686,10 @@ export default function App({ store, user, signOut }) {
           <>
             <div ref={wallpaperRef} className="pointer-events-none fixed z-0"
               style={{
-                inset:"-40px",
+                inset:"-16px",
                 backgroundImage:`url(${customTheme.wallpaperUrl})`,
                 backgroundSize:"cover", backgroundPosition:"center",
-                transform: reduced ? "none" : "scale(1.06)",
+                transform: "none",
                 willChange:reduced ? "auto" : "transform",
               }} />
             <div className="pointer-events-none fixed inset-0 z-[1]"
@@ -1104,7 +1114,7 @@ export default function App({ store, user, signOut }) {
                   <div className={`p-4 rounded-xl border flex items-center gap-3 justify-between ${t.input}`}>
                     <div>
                       <div className="font-bold">Reduce effects</div>
-                      <p className={`text-xs mt-1 ${t.subtle}`}>Use the system cursor and pause particles, parallax and glass blur.</p>
+                      <p className={`text-xs mt-1 ${t.subtle}`}>Use the system cursor and pause particles, parallax and cursor glow.</p>
                     </div>
                     <button type="button" role="switch" aria-label="Reduce effects" aria-checked={settings.reducedEffects}
                       onClick={() => setSettings(p => ({...p, reducedEffects: !p.reducedEffects}))}
@@ -1152,7 +1162,7 @@ export default function App({ store, user, signOut }) {
       <AnimatePresence>
         {isWallpaperOpen && (
           <WallpaperModal isOpen={isWallpaperOpen} onClose={()=>setIsWallpaperOpen(false)}
-            onApply={applyWallpaper} onClear={clearWallpaper} hasCustom={!!customTheme} t={t}/>
+            sync={wallpaperSync} onApply={applyWallpaper} onClear={clearWallpaper} hasCustom={!!customTheme} t={t}/>
         )}
       </AnimatePresence>
 

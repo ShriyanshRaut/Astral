@@ -18,14 +18,14 @@ export function PointerEffects({ theme, custom = false, wallpaper, reduced = fal
   const blob = color => ({
     background: `radial-gradient(closest-side, ${color}, transparent)`,
     willChange: reduced ? "auto" : "transform",
-    width: custom ? "76vmax" : "64vmax",
+    width: "min(64vmax, 920px)",
     aspectRatio: "1",
-    margin: custom ? "-38vmax" : "-32vmax",
+    margin: "max(-32vmax, -460px)",
   });
   const front = { zIndex: 2147483647, willChange: "transform" };
   return (
     <>
-      <div aria-hidden="true" className={`pointer-events-none fixed inset-0 overflow-hidden ${custom ? "z-[2] mix-blend-screen" : "z-0"}`}>
+      <div aria-hidden="true" className={`pointer-events-none fixed inset-0 overflow-hidden ${custom ? "z-[2]" : "z-0"}`}>
         <div ref={primary} className="absolute left-1/2 top-1/2" style={blob(theme.gradBlob1)}/>
         {!custom && <div ref={secondary} className="absolute left-1/2 top-1/2" style={blob(theme.gradBlob2)}/>}
       </div>
