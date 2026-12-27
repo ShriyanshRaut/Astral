@@ -44,7 +44,7 @@ Open **Custom → Sync this wallpaper** in the browser that has your image. Othe
 
 Private Realtime channels signal when Astral should refresh missions. You can also click the sync indicator to refresh manually. Offline writes aren’t queued. If a save is interrupted, choose **Reload missions** before trying again.
 
-Ask Astral runs locally and cannot edit your missions. Planning suggestions use your saved priorities. Optional on-device models support guided answers. See [how the planner works](PHASE5.md).
+Ask Astral runs locally and cannot edit your missions. Planning suggestions use your saved priorities. Optional on-device models support guided answers. See [how the planner works](PHASES.md#phase-5).
 
 Mission exports exclude Trash, account IDs and local analytics. Keep exported files private. Legacy lists under `flashy-todo-v4` and `astral-store-v1` remain untouched because their account ownership is unknown.
 
@@ -61,7 +61,7 @@ cp -n .env.example .env.local
 
 ### Set up a fresh development database
 
-In the Supabase SQL Editor, run the following files in order. The first script is for an empty development or staging project only. For an existing database, review [the migration and recovery checklist](PHASE9.md) first.
+In the Supabase SQL Editor, run the following files in order. The first script is for an empty development or staging project only. For an existing database, review [the migration and recovery checklist](PHASES.md#phase-9) first.
 
 1. [Create the tasks table, indexes and timestamp trigger](supabase/staging/empty_project.sql)
 2. [Restrict task access to each owner](supabase/migrations/20261224000100_harden_task_access.sql)
@@ -69,7 +69,7 @@ In the Supabase SQL Editor, run the following files in order. The first script i
 4. [Add notes, checklists, recurrence and Trash](supabase/migrations/20261227000100_mission_tools.sql)
 5. [Enable optional account wallpaper sync](supabase/migrations/20261227000200_account_wallpapers.sql)
 
-Enable Google and GitHub in Supabase Auth and allow `http://localhost:5173` as a redirect URL. For email-based staging tests, see [the staging guide](PHASE3.md).
+Enable Google and GitHub in Supabase Auth and allow `http://localhost:5173` as a redirect URL. For email-based staging tests, see [the staging guide](PHASES.md#phase-3).
 
 ### Configure the browser client
 
@@ -120,13 +120,13 @@ The deployed assets matched the locally tested build. Google and GitHub redirect
 
 Set the Supabase URL and public key separately for each Vercel environment, including Preview, and register the corresponding redirect URLs in Supabase Auth. For forks, set `ASTRAL_PRODUCTION_REF` to your own production project reference. Vercel production defaults to Astral’s verified project reference and enables private broadcasts. Set `VITE_ASTRAL_REALTIME=false` and rebuild to disable them.
 
-See the [release and rollback checklist](PHASE9.md) before deploying database changes. The phase documents are development records and include checks that were pending at the time.
+See the [release and rollback checklist](PHASES.md#phase-9) before deploying database changes. The [development history](PHASES.md) records all nine phases, including checks that were pending at the time.
 
 | Phase | Development notes |
 | --- | --- |
-| 1–3 | [Account stability](PHASE1.md) · [Cloud sync](PHASE2.md) · [Private Realtime](PHASE3.md) |
-| 4–6 | [Scheduling and reminders](PHASE4.md) · [Smart entry and Ask Astral](PHASE5.md) · [Focus and analytics](PHASE6.md) |
-| 7–9 | [Mission tools](PHASE7.md) · [Desktop experience](PHASE8.md) · [Release readiness](PHASE9.md) |
+| 1–3 | [Account stability](PHASES.md#phase-1) · [Cloud sync](PHASES.md#phase-2) · [Private Realtime](PHASES.md#phase-3) |
+| 4–6 | [Scheduling and reminders](PHASES.md#phase-4) · [Smart entry and Ask Astral](PHASES.md#phase-5) · [Focus and analytics](PHASES.md#phase-6) |
+| 7–9 | [Mission tools](PHASES.md#phase-7) · [Desktop experience](PHASES.md#phase-8) · [Release readiness](PHASES.md#phase-9) |
 
 ## Author and license
 
