@@ -320,3 +320,49 @@ test("only successful toggles record local completion time and reopening removes
   await state().toggleTask(task.id);
   assert.equal(values.has(key),false);
 });
+
+test("legacy tasks support edits without requiring new columns or overwriting remote revisions",async()=>{
+  const {make,responses,calls}=fixture();
+  const state=make();
+  responses.push([task],{...task,text:"Changed",updated_at:"2026-12-27T00:00:00Z"});
+  await state().fetchCloudTasks();
+  const original=state().tasks[0];
+  const draft={...original,text:"Changed"};
+  assert.equal(await state().editTask(original,draft),true);
+  assert.equal(calls[1].q.get("updated_at"),"eq."+task.updated_at);
+  assert.equal(calls[1].q.get("user_id"),"eq."+owner);
+  assert.equal("notes" in calls[1].body,false);
+  assert.equal(await state().editTask(original,draft),false);
+  assert.equal(calls.length,2);
+});
+
+test("extended edits, trash and restore wait for cloud confirmation",async()=>{
+  const {make,responses,calls}=fixture();
+  const row={...task,notes:"",repeat_rule:"weekly",checklist:[],trashed_at:null};
+  const state=make();
+  responses.push([row],({body})=>Response.json({...row,...body}),
+    ({body})=>Response.json([{...row,...body}]),[row],{...row,completed:true},[{...row,completed:true},{...row,id:"successor"}]);
+  await state().fetchCloudTasks();
+  const original=state().tasks[0];
+  assert.equal(await state().editTask(original,{...original,notes:"Study",checklist:[{text:"Read",done:true}]}),true);
+  assert.equal(state().tasks[0].checklist[0].done,true);
+  assert.equal(await state().moveToTrash([row.id]),true);
+  assert.ok(state().tasks[0].trashedAt);
+  assert.equal(await state().restoreTasks([row.id]),true);
+  assert.equal(state().tasks[0].trashedAt,null);
+  assert.equal(await state().toggleTask(row.id),true);
+  assert.equal(state().tasks[1].id,"successor");
+  assert.equal(calls.at(-1).method,"GET");
+});
+
+test("mission import always assigns the current owner and ignores supplied IDs",async()=>{
+  const {make,responses,calls}=fixture();
+  const state=make();
+  responses.push([],()=>new Response(null,{status:201}),[task]);
+  await state().fetchCloudTasks();
+  assert.equal(await state().importMissions([{...task,user_id:"someone",notes:"",checklist:[],repeat:"none",dueTime:""}]),true);
+  assert.equal(calls[1].body[0].user_id,owner);
+  assert.equal("id" in calls[1].body[0],false);
+  assert.equal("updated_at" in calls[1].body[0],false);
+  assert.equal(calls[2].method,"GET");
+});

@@ -196,3 +196,33 @@ test("empty staging setup locks down tasks, advances timestamps and refuses reus
   await db.exec(`set fixture.uid = '${B}'`);
   assert.equal((await db.query("select * from public.tasks")).rows.length, 0);
 });
+
+test("mission tools preserve ownership and create only one next round with a fresh checklist", async t=>{
+  const db=await database(t);
+  const upgrade=sql("migrations/20261227000100_mission_tools.sql");
+  await db.exec(migrate);
+  await db.exec(upgrade);
+  const ready=await db.exec(upgrade);
+  assert.deepEqual(ready.at(-1).rows,[{fields_ready:true,repeat_ready:true,tasks_rls:true}]);
+  await db.exec("set role authenticated");
+  await db.query("select set_config('fixture.uid',$1,false)",[A]);
+  const rows=async(q,params=[])=>(await db.query(q,params)).rows;
+  assert.equal((await rows("select * from tasks")).length,1);
+  assert.deepEqual(await rows("update tasks set trashed_at=now() where user_id=$1 returning id",[B]),[]);
+  for(const [rule,date,next] of [["monthly","2024-01-31","2024-02-29"],["weekdays","2026-12-25","2026-12-28"],
+    ["daily","2026-12-31","2027-01-01"],["weekly","2026-12-31","2027-01-07"]]) {
+    const [{id}]=await rows(`insert into tasks(user_id,text,date,repeat_rule,notes,checklist)
+      values ($1,'Review',$2,$3,'chapter 1','[{"text":"Read","done":true}]') returning id`,[A,date,rule]);
+    for (const done of [true,false,true]) await rows("update tasks set completed=$1 where id=$2",[done,id]);
+    const children=await rows("select * from tasks where repeat_parent=$1",[id]);
+    assert.equal(children.length,1);
+    assert.equal(children[0].date,next);
+    assert.equal(children[0].user_id,A);
+    assert.equal(children[0].notes,"chapter 1");
+    assert.deepEqual(children[0].checklist,[{text:"Read",done:false}]);
+    if(rule==="monthly") {
+      await rows("update tasks set completed=true where id=$1",[children[0].id]);
+      assert.equal((await rows("select date from tasks where repeat_parent=$1",[children[0].id]))[0].date,"2024-03-31");
+    }
+  }
+});

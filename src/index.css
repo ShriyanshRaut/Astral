@@ -237,3 +237,27 @@ i.heat-cell { width: 12px; }
 .heat-2 { background: color-mix(in srgb,var(--accent) 54%,transparent); }
 .heat-3 { background: color-mix(in srgb,var(--accent) 77%,transparent); }
 .heat-4 { background: var(--accent); }
+
+.mission-sheet {
+  margin: auto;
+  width: min(94vw, 32rem);
+  max-height: 88vh;
+  font-size: 14px;
+  color-scheme: dark;
+  scrollbar-width: thin;
+}
+.mission-sheet label { display: block; min-width: 0; }
+.mission-sheet :is(input:not([type=checkbox]),select,textarea) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  margin-top: 4px;
+  background: #0003;
+  border: 1px solid #ffffff35;
+  border-radius: 12px;
+  color: inherit;
+}
+.mission-sheet option { background: #18171e; color: white; }
+.mission-sheet input[type=checkbox] { width: 17px; height: 17px; flex-shrink: 0; }
+.mission-sheet :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

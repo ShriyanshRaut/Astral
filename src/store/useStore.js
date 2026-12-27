@@ -1,3 +1,4 @@
+import { missionFields } from "../lib/missionTools.js";
 import { recordCompletion } from "../lib/productivityReports.js";
 import { validSchedule } from "../lib/schedule.js";
 import { createStore } from "zustand/vanilla";
@@ -5,7 +6,8 @@ import { persist, createJSONStorage } from "zustand/middleware";
 
 export const themeOrder = ["beige", "pink", "dark"];
 
-const COLUMNS = "id,user_id,text,completed,date,priority,tags,due_time,updated_at";
+// PostgREST returns the available columns on both pre- and post-migration databases.
+const COLUMNS = "*";
 const PAGE_SIZE = 500;
 const defaults = { dailyGoal: 5, userName: "Operator", forgivingStreak: true, volume: 0.25 };
 
@@ -29,6 +31,9 @@ function fromRow(row, owner) {
     id: row.id, text: row.text, completed: !!row.completed, date: row.date,
     priority: row.priority ?? "medium", tags: row.tags?.filter(tag => typeof tag === "string") ?? [], dueTime: row.due_time ?? "",
     updatedAt: row.updated_at,
+    extended: Object.hasOwn(row,"trashed_at") && Array.isArray(row.checklist) && typeof row.notes==="string" && typeof row.repeat_rule==="string",
+    trashedAt: row.trashed_at ?? null, notes: row.notes ?? "", repeat: row.repeat_rule ?? "none",
+    checklist: Array.isArray(row.checklist) ? row.checklist.filter(i=>typeof i?.text==="string" && typeof i.done==="boolean") : [],
   };
 }
 
@@ -134,6 +139,23 @@ export function createAccountStore(client, owner, storage) {
       return tasks.filter(t => !removed.has(t.id));
     }
 
+    function trash(ids, archived, date) {
+      return run(async (tasks,signal)=>{
+        const selected = tasks.filter(t=>ids.includes(t.id));
+        if (!ids.length || ids.length>100 || selected.length!==ids.length ||
+          selected.some(t=>!t.extended || Boolean(t.trashedAt)===archived || (date && (t.date!==date || !t.completed)))) throw new TaskConflict();
+        let query = client.from("tasks").update({trashed_at:archived?new Date().toISOString():null})
+          .eq("user_id",owner).in("id",ids);
+        query = archived ? query.is("trashed_at",null) : query.not("trashed_at","is",null);
+        if (date) query=query.eq("date",date).eq("completed",true);
+        if (ids.length===1) query=matchSnapshot(query,selected[0]);
+        const rows=checked(await query.select(COLUMNS).abortSignal(signal));
+        const changed=new Map(rows.map(row=>[row.id,fromRow(row,owner)]));
+        if (changed.size!==ids.length || ids.some(id=>!changed.has(id) || Boolean(changed.get(id).trashedAt)!==archived)) throw new TaskConflict();
+        return tasks.map(t=>changed.get(t.id) ?? t);
+      });
+    }
+
     return {
       ...preferences(), tasks: [], writeRevision: 0, liveStatus: null, sessionExpired: false, busy: false, refreshing: false, loaded: false, syncStatus: "loading",
       analyticsError: false, error: null, pendingId: null,
@@ -172,9 +194,36 @@ export function createAccountStore(client, owner, storage) {
           return [saved, ...tasks];
         }, { pendingId: id });
       },
+      importMissions: additions => run(async (tasks,signal)=>{
+        if (!additions.length) return tasks;
+        const rows=additions.map(draft=>{
+          const extended=Boolean(draft.notes || draft.checklist.length || draft.repeat!=="none");
+          const fields=missionFields(draft,extended);
+          if (!fields || typeof draft.completed!=="boolean") throw new Error("Invalid import");
+          return { ...fields,user_id:owner,completed:draft.completed };
+        });
+        const {error}=await client.from("tasks").insert(rows,{defaultToNull:false}).abortSignal(signal);
+        if (error) throw error;
+        return loadTasks(client,owner,signal);
+      }),
+      moveToTrash: (ids,date) => trash(ids,true,date),
+      restoreTasks: ids => trash(ids,false),
+      editTask(original,draft) {
+        const fields = missionFields(draft,original.extended);
+        if (!fields) return Promise.resolve(false);
+        if (original.extended && (original.date!==draft.date || original.repeat!==draft.repeat)) fields.repeat_anchor=null;
+        return run(async (tasks,signal)=>{
+          const task=tasks.find(t=>t.id===original.id);
+          if (!task || task.trashedAt || task.updatedAt!==original.updatedAt || original.completed!==task.completed) throw new TaskConflict();
+          const query=client.from("tasks").update(fields).eq("user_id",owner).eq("id",task.id);
+          const updated=fromRow(checked(await matchSnapshot(query,task).select(COLUMNS).abortSignal(signal).single()),owner);
+          if (updated.id!==task.id || updated.completed!==task.completed || updated.text!==fields.text) throw new TaskConflict();
+          return tasks.map(t=>t.id===task.id?updated:t);
+        });
+      },
       toggleTask: id => run(async (tasks, signal) => {
         const task = tasks.find(t => t.id === id);
-        if (!task) throw new Error("Unknown task");
+        if (!task || task.trashedAt) throw new Error("Unknown task");
         let query = client.from("tasks").update({ completed: !task.completed })
           .eq("id", id).eq("user_id", owner);
         query = matchSnapshot(query, task);
@@ -185,16 +234,17 @@ export function createAccountStore(client, owner, storage) {
           try { recordCompletion(browserStorage(), owner, updated); }
           catch { set({analyticsError:true}); } // Local reporting cannot invalidate a confirmed write.
         }
+        if (updated.completed && updated.repeat!=="none") return loadTasks(client,owner,signal);
         return tasks.map(t => t.id === id ? updated : t);
       }),
       rescheduleTask(original, date, dueTime) {
         if (!original || !validSchedule(date, dueTime)) return Promise.resolve(false);
         return run(async (tasks, signal) => {
           const task = tasks.find(t => t.id === original.id);
-          if (!task || task.completed || task.updatedAt !== original.updatedAt ||
+          if (!task || task.trashedAt || task.completed || task.updatedAt !== original.updatedAt ||
               task.date !== original.date || task.dueTime !== original.dueTime) throw new TaskConflict();
           if (date === task.date && dueTime === task.dueTime) return tasks;
-          const query = client.from("tasks").update({ date, due_time: dueTime || null })
+          const query = client.from("tasks").update({ date, due_time: dueTime || null, ...(task.extended && task.date!==date ? {repeat_anchor:null} : {}) })
             .eq("id", task.id).eq("user_id", owner).eq("date", task.date);
           const row = checked(await matchSnapshot(query, task).select(COLUMNS).abortSignal(signal).single());
           const updated = fromRow(row, owner);

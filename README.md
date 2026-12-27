@@ -230,16 +230,18 @@ vercel
 
 ---
 
-## 🧠 Future Roadmap
+## Browser release roadmap
 
-- ☁️ Hosted account verification, cross-device testing and offline recovery
-- 🤖 AI productivity assistant
-- 📊 Analytics dashboard
-- 🧠 Smart focus insights
-- 🔔 Notifications & reminders
-- 🎙️ Voice commands
-- 👥 Collaborative workspaces
-- 🌍 Real-time sync
+Astral’s first release focuses on individual users. The [Phase 5 planner](PHASE5.md) and [Phase 6 focus and reporting tools](PHASE6.md) are implemented on the development branches.
+
+| Phase | Scope | Status |
+| --- | --- | --- |
+| [7 · Core mission tools](PHASE7.md) | Editing, notes, checklists, recurrence, Trash, undo, JSON transfer and keyboard shortcuts | Local implementation, staging verification pending |
+| 8 · Desktop experience | Onboarding, keyboard accessibility, layout polish, browser testing and performance | Planned |
+| 9 · Release | Backups and restore tests, production migrations, authentication checks, release testing, deployment and rollback | Planned |
+| 10 · Collaborative workspaces | Shared missions, invites, roles and team permissions | Deferred until after launch |
+
+Focus and reporting history currently stay in the browser. Synchronizing them across devices remains a separate follow-up.
 
 ---
 

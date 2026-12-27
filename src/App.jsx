@@ -2,7 +2,7 @@ import { useEffect, createContext, useContext, useMemo, useRef, useState, useCal
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence, useSpring } from "framer-motion";
 import {
-  CalendarDays, Check, ChevronLeft, ChevronRight,
+  Pencil, CalendarDays, Check, ChevronLeft, ChevronRight,
   Plus, Search, Sparkles, Trash2, Volume2, VolumeX, SkipForward,
   Flame, Target, AlertCircle, Tag, Clock, Settings, X, User, Sliders, ShieldCheck,
   ChevronDown, ImagePlus, Trash, UploadCloud
@@ -14,6 +14,8 @@ import { supabase } from "./lib/supabase";
 import { watchMissionRefresh } from "./lib/missionRefresh";
 import { SyncIndicator } from "./components/SyncIndicator";
 import { PointerEffects } from "./components/PointerEffects";
+import { MissionEditor, TrashSheet, MissionTransfer } from "./components/MissionTools";
+import { repeatOptions } from "./lib/missionTools";
 import { ScheduleDialog } from "./components/ScheduleDialog";
 import { Analytics } from "./components/ProductivityReport";
 import { FocusMode, FocusHistory } from "./components/FocusMode";
@@ -428,9 +430,16 @@ function WallpaperModal({ isOpen, onClose, onApply, onClear, hasCustom, t }) {
 
 export default function App({ store, user, signOut }) {
   const {
-    tasks, loaded, analyticsError, settings, setSettings, theme, setTheme, syncStatus, liveStatus, busy, refreshing, error, pendingId: storePending,
+    tasks: allTasks, importMissions, editTask, moveToTrash, restoreTasks, loaded, analyticsError, settings, setSettings, theme, setTheme, syncStatus, liveStatus, busy, refreshing, error, pendingId: storePending,
     addTask: saveTask, rescheduleTask, toggleTask, deleteTask, clearCompleted, fetchCloudTasks,
   } = useStore(store);
+  const tasks = useMemo(()=>allTasks.filter(t=>!t.trashedAt),[allTasks]);
+  const trash = useMemo(()=>allTasks.filter(t=>t.trashedAt),[allTasks]);
+  const [editor,setEditor] = useState(null);
+  const [showTrash,setShowTrash] = useState(false);
+  const [undo,setUndo] = useState([]);
+  const titleField = useRef(null);
+  const searchField = useRef(null);
   const focus = useFocus(user.id);
   const wallpaperKey = "astral-wallpaper-v2:" + user.id;
   const [customTheme, setCustomTheme] = useState(() => {
@@ -561,7 +570,7 @@ export default function App({ store, user, signOut }) {
   const tag = uniqueTags.find(label => label.toLowerCase() === activeTag?.toLowerCase()) ?? null;
   const filteredTasks = useMemo(() => sortMissions(dailyTasks.filter(task => {
     const matches = value => value.toLowerCase().includes(query.toLowerCase());
-    return (matches(task.text) || task.tags.some(matches)) &&
+    return (matches(task.text) || matches(task.notes) || task.checklist.some(item=>matches(item.text)) || task.tags.some(matches)) &&
       (filter==="all" || (filter==="active" && !task.completed) || (filter==="done" && task.completed)) &&
       matchesTag(task, tag);
   }), sortOrder), [dailyTasks, query, filter, tag, sortOrder]);
@@ -626,12 +635,43 @@ export default function App({ store, user, signOut }) {
     return true;
   }
 
+  useEffect(()=>{
+    function shortcut(e) {
+      if (e.defaultPrevented || e.isComposing || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ||
+        isSettingsOpen || isWallpaperOpen || document.querySelector("dialog[open]") ||
+        e.target?.closest?.("input,textarea,select,[contenteditable]")) return;
+      const target = e.key === "/" ? searchField.current : e.key === "n" ? titleField.current : null;
+      if (target) { e.preventDefault(); target.focus(); }
+    }
+    window.addEventListener("keydown",shortcut);
+    return ()=>window.removeEventListener("keydown",shortcut);
+  },[isSettingsOpen,isWallpaperOpen]);
+
+  async function saveEdit(task,draft) {
+    if (!await editTask(task,draft)) return false;
+    setEditor(null);
+    selectDay(draft.date);
+    setFilter("all"); setQuery(""); setActiveTag(null);
+    return true;
+  }
+  async function discard(ids,date) {
+    if (ids.every(id=>tasks.find(task=>task.id===id)?.extended)) {
+      if (await moveToTrash(ids,date)) setUndo(ids);
+    } else if (window.confirm("Trash is unavailable until the database update. Permanently delete "+ids.length+" mission(s)?")) {
+      if (date) await clearCompleted(date,ids);
+      else await deleteTask(ids[0]);
+    }
+  }
+  const restorable=undo.filter(id=>trash.some(task=>task.id===id));
   const cardTransitionGlow=isChangingTheme?t.transitionBoxShadow:undefined;
   const accentStyle=customTheme?.accentGradient?{ background:customTheme.accentGradient, color:"#fff" }:undefined;
 
   return (
     <ReducedEffects.Provider value={settings.reducedEffects}>
       <ReminderDelivery owner={user.id} minute={minute} due={online && syncStatus === "synced" && due > 0} />
+      {editor && <MissionEditor task={editor} theme={t} close={()=>setEditor(null)} locked={locked} error={error} save={saveEdit}/>}
+      {showTrash && <TrashSheet tasks={trash} theme={t} close={()=>setShowTrash(false)} locked={locked} error={error}
+        restore={restoreTasks} remove={deleteTask}/>}
       {editing && <ScheduleDialog task={editing} today={today} theme={t} locked={locked}
         close={() => setEditing(null)} save={saveSchedule}/>}
       <div className={`app-root ${settings.reducedEffects ? "reduced-effects" : ""} min-h-screen overflow-hidden cursor-none flex items-center justify-center ${t.background}`}
@@ -835,7 +875,7 @@ export default function App({ store, user, signOut }) {
               <div className="flex gap-3">
                 <div className="relative min-w-0 flex-1">
                   <Plus className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 opacity-60"/>
-                  <input aria-label="Mission title" disabled={draftLocked} value={input} onChange={e=>setInput(e.target.value)}
+                  <input ref={titleField} aria-keyshortcuts="N" aria-label="Mission title" disabled={draftLocked} value={input} onChange={e=>setInput(e.target.value)}
                     onKeyDown={e=>{ if (e.key==="Enter" && !e.repeat && !e.nativeEvent.isComposing) addTask(); }}
                     placeholder={smartEntry ? "Study DSA tomorrow at 6pm #Study !high" : "Add a new task"}
                     className={`w-full rounded-xl border py-3 pl-11 pr-4 text-sm outline-none transition-all ${t.input} cursor-none`}/>
@@ -897,7 +937,7 @@ export default function App({ store, user, signOut }) {
               <div className="flex items-center gap-4">
                 <div className="relative flex-1">
                   <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 opacity-60"/>
-                  <input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search missions or tags…"
+                  <input ref={searchField} aria-keyshortcuts="/" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search missions, notes or tags…"
                     className={`w-full rounded-xl border py-3 pl-11 pr-4 text-sm outline-none transition-all ${t.input} cursor-none`}/>
                 </div>
                 <div className="flex gap-2">
@@ -911,7 +951,7 @@ export default function App({ store, user, signOut }) {
                 </div>
                 <MagneticButton title="Remove completed missions visible on this date"
                   disabled={locked || !completedIds.length}
-                  onClick={() => clearCompleted(selectedDate, completedIds.slice(0, 100))} className={`rounded-xl px-4 py-3 text-sm ${t.button}`}>{completedIds.length > 100 ? "Clear 100 done" : "Clear done"}</MagneticButton>
+                  onClick={() => discard(completedIds.slice(0, 100), selectedDate)} className={`rounded-xl px-4 py-3 text-sm ${t.button}`}>{completedIds.length > 100 ? "Clear 100 done" : "Clear done"}</MagneticButton>
               </div>
             </GlowCard>
           </div>
@@ -944,9 +984,17 @@ export default function App({ store, user, signOut }) {
                 </div>
               )}
               {loaded && <div className="flex items-center flex-wrap gap-x-2">
+                {allTasks.some(task=>task.extended) && <button onClick={()=>setShowTrash(true)}
+                  className={`mb-3 inline-flex gap-1 items-center rounded-full px-3 py-2 text-xs font-semibold ${t.button}`}>
+                  <Trash2 size={14}/>Trash ({trash.length})</button>}
                 <FocusMode focus={focus} tasks={dailyTasks} theme={t}/>
                 <AskAstral historyData={focus.state.history} key={selectedDate} tasks={dailyTasks} date={selectedDate}
                 now={now} goal={settings.dailyGoal} theme={t} synced={online && syncStatus === "synced"}/>
+              </div>}
+              {restorable.length>0 && <div role="status" className={`mb-3 flex items-center gap-3 rounded-xl p-3 text-sm ${t.card}`}>
+                <span className="mr-auto">{restorable.length} moved to Trash</span>
+                <button className="underline" disabled={locked} onClick={()=>restoreTasks(restorable)}>Undo</button>
+                <button aria-label="Dismiss undo" onClick={()=>setUndo([])}><X size={15}/></button>
               </div>}
               {loaded && <DailySummary tasks={dailyTasks} date={selectedDate} now={now} goal={settings.dailyGoal}
                 theme={t} showActive={() => { setFilter("active"); setQuery(""); setActiveTag(null); }}/>}
@@ -1038,6 +1086,17 @@ export default function App({ store, user, signOut }) {
                       </MagneticButton>
                       <div className="flex-1 min-w-0">
                         <h3 className={`text-base font-semibold leading-tight break-words ${task.completed?"line-through opacity-50":""}`}>{task.text}</h3>
+                        {task.notes && <p className={`mt-2 whitespace-pre-wrap break-words text-xs line-clamp-2 ${t.subtle}`}>{task.notes}</p>}
+                        {task.repeat!=="none" && <p className={`mt-2 text-xs ${t.subtle}`}>Repeats · {repeatOptions[task.repeat]}</p>}
+                        {task.checklist.length>0 && <details className="mt-2 text-sm">
+                          <summary className="cursor-pointer">Checklist · {task.checklist.filter(i=>i.done).length}/{task.checklist.length}</summary>
+                          {task.checklist.map((item,i)=><label key={i} className="flex items-start gap-2 my-2">
+                            <input type="checkbox" className="mt-1" disabled={locked} checked={item.done}
+                              onChange={()=>editTask(task,{...task,dueTime:task.dueTime.slice(0,5),
+                                checklist:task.checklist.map((entry,j)=>j===i?{...entry,done:!entry.done}:entry)})}/>
+                            <span className={`break-words min-w-0 ${item.done?"line-through opacity-60":""}`}>{item.text}</span>
+                          </label>)}
+                        </details>}
                         <div className={`mt-2 flex items-center gap-1.5 text-sm font-semibold tabular-nums ${task.dueTime ? "" : t.subtle}`}>
                           <Clock size={15} aria-hidden="true"/>
                           {task.dueTime
@@ -1058,16 +1117,20 @@ export default function App({ store, user, signOut }) {
 
                         </div>
                       </div>
+                      <div className="flex gap-1 shrink-0">
+                      <MagneticButton title="Edit mission" disabled={locked} strength={0.2} onClick={()=>setEditor(task)}
+                        className={`rounded-xl p-2 ${t.button}`}><Pencil size={16}/></MagneticButton>
                       {!task.completed && (
                         <MagneticButton title="Reschedule mission" disabled={locked} strength={0.2}
                           onClick={() => setEditing(task)} className={`rounded-xl p-2.5 ${t.button}`}>
                           <CalendarDays className="h-4 w-4"/>
                         </MagneticButton>
                       )}
-                      <MagneticButton title="Delete task" disabled={locked} strength={0.4} onClick={()=>deleteTask(task.id)}
+                      <MagneticButton title="Delete task" disabled={locked} strength={0.4} onClick={()=>discard([task.id])}
                         className={`rounded-xl p-2.5 transition-all opacity-0 focus-visible:opacity-100 group-hover:opacity-100 hover:bg-red-500/20 hover:text-red-400 hover:border-red-500/30 ${t.button}`}>
                         <Trash2 className="h-4 w-4"/>
                       </MagneticButton>
+                      </div>
                     </motion.div>
                   ))
                 )}
@@ -1098,6 +1161,8 @@ export default function App({ store, user, signOut }) {
                       {settings.reducedEffects ? "On" : "Off"}
                     </button>
                   </div>
+                  <p className={`text-xs ${t.subtle}`}>Keyboard shortcuts · N for a new mission · / to search</p>
+                  <MissionTransfer tasks={tasks} locked={locked} theme={t} save={importMissions}/>
                   <ReminderSettings owner={user.id} theme={t}/>
                   <div>
                     <label className={`text-xs font-bold uppercase tracking-widest mb-2 flex items-center gap-2 ${t.subtle}`}><User className="w-4 h-4"/> Operator Designation</label>
