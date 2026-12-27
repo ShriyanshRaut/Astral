@@ -1,5 +1,13 @@
 # Phase 9 · Release readiness
 
+## Production progress · 27 December 2026
+
+The operator confirmed all three production migrations committed in order. The final inventory showed six mission fields, one recurrence trigger, a valid unique successor index, three broadcast triggers, the timestamp trigger and four task policies. Both row security flags were enabled. Anonymous task privileges were absent and authenticated privileges were limited to CRUD. The migrations preserved the three existing missions, including one completed mission.
+
+The operator verified the encrypted archive by restoring core records into isolated PostgreSQL 17 and rehearsing migrations there with simulated Realtime helpers. Full hosted disaster recovery remains untested.
+
+A local release preview was built against production with Realtime enabled. Both OAuth providers reported enabled. Pending checks include sign-in and private channel behavior on the release build, deployment configuration, rollback target and public deployment verification.
+
 ## Local evidence
 
 Run `npm run lint`, `npm test` and `npm run build`. The [database rehearsal](tests/database.test.js) snapshots a disposable PostgreSQL instance, restores it, applies the three migrations, checks ownership, recurrence and private messages, and restores again from the original snapshot. Supabase Auth and Realtime use local stand-ins. This covers the migration sequence but leaves hosted recovery unverified.
