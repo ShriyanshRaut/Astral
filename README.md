@@ -1,263 +1,129 @@
 # ✨ Astral
 
-A cinematic futuristic productivity cockpit built with React, Vite, TailwindCSS, Framer Motion, and immersive animated UI systems.
+A personal planner for desktop browsers. Turn a list of tasks into a daily plan, focus on one mission at a time, and review how you spent your week.
 
-Designed to feel less like a todo app and more like a personalized mission-control operating system 🌌
+**[Open Astral](https://flashy-todo.vercel.app/)** · [Run locally](#run-locally) · [Release notes](#release-status)
 
----
+## Plan your first focus session
 
-## 🚀 Live Demo
+1. Sign in with Google or GitHub and choose a day in the **Orbit calendar**.
+2. Turn on **Smart entry** and type `Study DSA tomorrow at 6pm #Study !high`. Review the preview, choose **Apply fields**, then **Add task** to save.
+3. Select tomorrow in the calendar. Open **Ask Astral** and try “I have 45 minutes. How should I split them?” It uses the selected day’s open missions, priorities and due times to suggest a plan.
+4. Open **Focus Mode**, choose a mission and start the timer. The default round includes 25 minutes of work followed by a 5-minute break. Finishing a round leaves you in control of marking the mission complete.
+5. Open **Analytics** to see your focus time, completed missions and activity by day.
 
-🔗 https://flashy-todo.vercel.app
+| Shortcut | Action |
+| --- | --- |
+| `N` | Focus the new mission field |
+| `/` | Search missions |
+| `?` | Open the getting-started guide |
+| `Esc` | Close the guide |
 
----
+Shortcuts pause while you type or use a dialog.
 
-## ⚡ Features
+## What you can do
 
-- 🌌 Futuristic glassmorphism interface
-- 🖱️ Smooth cinematic cursor glow system
-- 🎨 Dynamic multi-theme engine
-- 🖼️ Custom wallpaper themes
-- ✨ Automatic wallpaper color extraction
-- 📅 Interactive orbit calendar
-- ✅ Mission/task management system
-- 🔍 Live mission search
-- 🎛️ Active / Done / All filters
-- 📌 Priority-based task organization
-- 🏷️ Custom tags & due times
-- 🎵 Ambient background soundtracks
-- 📊 Animated productivity metrics
-- 🌠 Floating particle atmosphere
-- 💾 Account-specific browser preferences and Supabase-backed missions
-- ✨ Framer Motion powered transitions
-- 🖥️ Desktop browser layout
+- **Organize missions.** Add notes, checklists, tags, priorities and due times. Search titles, notes, checklist steps and tags. Filter by status or sort by priority, due time or creation date.
+- **Schedule recurring work.** Choose daily, weekdays, weekly or monthly repeats. Completing a recurring mission creates its next occurrence with a fresh checklist. Reopening the original keeps the next occurrence in place.
+- **Review your day.** The daily summary includes missions hidden by filters. See what’s finished, what’s still open and how close you are to your goal.
+- **Get reminders.** Enable **Settings → Due reminders** and allow browser notifications. Sound is optional. Keep Astral open and synced for reminders. Closing the tab, sleep or browser throttling can prevent delivery.
+- **Track focus.** Customize work and break lengths, focus on a mission or choose free focus, and review history by subject. Analytics includes a contribution heatmap and monthly and yearly comparisons.
+- **Recover and transfer missions.** Undo a deletion or restore from Trash. **Clear done** moves only completed missions on the current page to Trash. Each page holds up to 30 missions. Use **Settings → Mission data** to export JSON or preview an import.
+- **Personalize your workspace.** Choose Beige, Pink or Dark, or use a wallpaper to generate matching accents. Adjust ambient audio and reduce visual effects in Settings.
 
----
+## What syncs
 
-## 🎨 Themes
+| Data | Where it lives |
+| --- | --- |
+| Missions, notes, checklists, repeat settings and Trash | Supabase PostgreSQL, scoped to the signed-in account with row-level security |
+| Preferences, wallpaper, reminder settings, focus sessions and completion history | The current browser profile and site, scoped to the account |
+| Ask Astral conversation | In memory until you close the chat, change days or switch accounts |
 
-Astral currently includes:
+Private Realtime channels signal when Astral should refresh missions. You can also click the sync indicator to refresh manually. Offline writes aren’t queued. If a save is interrupted, choose **Reload missions** before trying again.
 
-- 🌑 Dark Neon
-- 💗 Pink Pulse
-- 🟤 Beige Gold
-- 🖼️ Fully Custom Wallpaper Mode
+Ask Astral runs locally and cannot edit your missions. Planning suggestions use your saved priorities. Optional on-device models support guided answers. See [how the planner works](PHASE5.md).
 
-Wallpaper mode dynamically adapts:
-- UI glow colors
-- Cursor aura
-- Progress gradients
-- Accent lighting
-- Ambient visual effects
+Mission exports exclude Trash, account IDs and local analytics. Keep exported files private. Legacy lists under `flashy-todo-v4` and `astral-store-v1` remain untouched because their account ownership is unknown.
 
-based on the uploaded image palette.
+## Run locally
 
----
-
-## 🛠️ Tech Stack
-
-| Technology | Purpose |
-|---|---|
-| React | UI Framework |
-| Vite | Build Tool |
-| TailwindCSS | Styling |
-| Framer Motion | Motion & Layout Animations |
-| Lucide React | Icons |
-| Zustand | Active account, missions and sync state |
-| Supabase | Google and GitHub OAuth, PostgreSQL and RLS |
-| LocalStorage API | Per-account settings and wallpaper |
-| Vercel | Deployment |
-
----
-
-## 📦 Installation
-
-Clone the repository:
+Use Node.js 24, npm and a separate Supabase development project.
 
 ```bash
-git clone https://github.com/ShriyanshRaut/astral.git
-```
-
-Move into the project:
-
-```bash
-cd astral
-```
-
-Use Node.js 24 and npm. Install locked dependencies and create a local configuration if you do not already have one.
-
-```bash
+git clone https://github.com/ShriyanshRaut/Astral.git
+cd Astral
 npm ci
 cp -n .env.example .env.local
 ```
 
-Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in the ignored file. Use only a public publishable or legacy anon key. Vite exposes these values to the browser. Keep privileged keys out of this project. Enable Google and GitHub in Supabase Auth and allow the app origins, including `http://localhost:5173` for local testing.
+### Set up a fresh development database
 
-The app expects an existing `public.tasks` table with UUID primary key `id`, a required UUID `user_id` referencing `auth.users(id)`, required `text`, boolean `completed`, text fields `date`, `priority` and `due_time`, text array `tags`, and timestamp fields `created_at` and `updated_at`. The project uses a trigger to maintain `updated_at`. The migration in `supabase/migrations/` hardens the existing table. Review grants and back up the project before applying it. It does not initialize a blank database.
+In the Supabase SQL Editor, run the following files in order. The first script is for an empty development or staging project only. For an existing database, review [the migration and recovery checklist](PHASE9.md) first.
 
-Start development server:
+1. [Create the tasks table, indexes and timestamp trigger](supabase/staging/empty_project.sql)
+2. [Restrict task access to each owner](supabase/migrations/20261224000100_harden_task_access.sql)
+3. [Install private change broadcasts](supabase/migrations/20261224000200_private_task_broadcast.sql)
+4. [Add notes, checklists, recurrence and Trash](supabase/migrations/20261227000100_mission_tools.sql)
+
+Enable Google and GitHub in Supabase Auth and allow `http://localhost:5173` as a redirect URL. For email-based staging tests, see [the staging guide](PHASE3.md).
+
+### Configure the browser client
+
+Edit the ignored `.env.local` file using your development project’s values.
+
+```dotenv
+VITE_SUPABASE_URL=https://your-project-ref.supabase.co
+VITE_SUPABASE_ANON_KEY=your-publishable-key
+VITE_ASTRAL_REALTIME=true
+```
+
+Use a publishable or legacy anon key. Vite exposes `VITE_` values to the browser. Never use a database password, secret key or service-role key here. Set Realtime to `false` if private broadcasts haven’t been installed.
 
 ```bash
 npm run dev
 ```
 
----
+Open [localhost:5173](http://localhost:5173). Development and production builds try to download and verify the optional MiniLM assets. To skip the download on Ubuntu, run `ASTRAL_SKIP_MODEL_DOWNLOAD=1 npm run dev`. Run `npm run model:prepare` later to fetch the model.
 
-## Account behavior
+## Development
 
-Supabase restores the session. Missions load on sign-in, after a page refresh, when you return to the tab and when your connection returns. Click the sync indicator to refresh manually. The app confirms inserts, completion changes and deletes with the database. After an uncertain write, use **Reload missions** to reconcile the list before repeating an action. **Clear done** removes up to 100 currently visible completed missions for the selected day. Sign out from **Settings** to end the current browser session.
+Astral uses React, Vite, Tailwind CSS, Framer Motion, Lucide, Zustand and Supabase. The local planner uses a Web Worker and ONNX Runtime Web.
 
-The old `flashy-todo-v4` and `astral-store-v1` lists have no reliable account ownership. They remain untouched in their original browser and origin. No automatic import runs. Preserve those local records privately until their owner can review them.
-
-Visible tabs in the same browser profile and origin refresh after a confirmed task change. A tab returning from the background checks again. Cross-device broadcasts require the [Phase 3 staging setup](PHASE3.md). Manual refresh stays available through the sync indicator. Writes are never queued offline. See [Phase 1 verification](PHASE1.md) and the [Phase 2 test record](PHASE2.md).
-
-## 🧪 Build For Production
+| Location | Purpose |
+| --- | --- |
+| [src/Root.jsx](src/Root.jsx) | Session restoration and account lifecycle |
+| [src/App.jsx](src/App.jsx) | Dashboard, calendar, mission entry and filters |
+| [src/components](src/components) | Authentication, Ask Astral, focus, analytics and settings |
+| [src/store/useStore.js](src/store/useStore.js) | Account-scoped state and mission operations |
+| [src/lib](src/lib) | Sync, scheduling, planning and analytics logic |
+| [supabase](supabase) | Database checks, migrations and staging scripts |
+| [tests](tests) | Automated checks, including isolated PostgreSQL migration rehearsals |
 
 ```bash
 npm test
 npm run lint
 npm run build
-```
-
-Preview production build:
-
-```bash
 npm run preview
 ```
 
----
+## Release status
 
-## 🌌 UI Systems
+[Phases 1–9](https://github.com/ShriyanshRaut/Astral/pull/1) were merged into `main` and [deployed to Vercel](https://flashy-todo.vercel.app/) on December 27, 2026. All three production database migrations committed. The release passed 113 automated tests, lint and the production build.
 
-### ✨ Cursor Glow Engine
+The deployed assets matched the locally tested build. Google and GitHub redirected to their sign-in pages. Full sign-in and cross-profile sync were verified on the production-connected local preview and still need confirmation on the public URL.
 
-- Large ambient spotlight glow
-- Trailing neon ring
-- Real-time smoothing
-- Dynamic theme adaptation
-- Blend-mode powered lighting
+### Deployment configuration
 
----
+Set the Supabase URL and public key separately for each Vercel environment, including Preview, and register the corresponding redirect URLs in Supabase Auth. For forks, set `ASTRAL_PRODUCTION_REF` to your own production project reference. Vercel production defaults to Astral’s verified project reference and enables private broadcasts. Set `VITE_ASTRAL_REALTIME=false` and rebuild to disable them.
 
-### 🪐 Mission Control Dashboard
+See the [release and rollback checklist](PHASE9.md) before deploying database changes. The phase documents are development records and include checks that were pending at the time.
 
-- Orbit-style calendar
-- Holographic task cards
-- Animated productivity metrics
-- Interactive transitions
-- Glassmorphism containers
-- Dynamic glow borders
+| Phase | Development notes |
+| --- | --- |
+| 1–3 | [Account stability](PHASE1.md) · [Cloud sync](PHASE2.md) · [Private Realtime](PHASE3.md) |
+| 4–6 | [Scheduling and reminders](PHASE4.md) · [Smart entry and Ask Astral](PHASE5.md) · [Focus and analytics](PHASE6.md) |
+| 7–9 | [Mission tools](PHASE7.md) · [Desktop experience](PHASE8.md) · [Release readiness](PHASE9.md) |
 
----
+## Author and license
 
-### 🖼️ Wallpaper Intelligence System
-
-Upload any wallpaper and Astral automatically:
-
-- Extracts dominant colors
-- Generates adaptive UI accents
-- Applies cinematic overlays
-- Updates cursor & glow styling
-- Creates a personalized workspace atmosphere
-
----
-
-### 🌠 Atmospheric Effects
-
-- Floating particle system
-- Gradient motion backgrounds
-- Theme transition blur effects
-- Parallax wallpaper movement
-- Ambient depth layering
-
----
-
-## 📁 Project Structure
-
-```txt
-src/
- ├── App.jsx
- ├── Root.jsx
- ├── main.jsx
- ├── index.css
- ├── App.css
- ├── assets/
- ├── components/
- │   ├── AuthModal.jsx
- │   ├── UserProfile.jsx
- │   └── SyncIndicator.jsx
- ├── lib/
- │   ├── account.js
- │   ├── missionUpdates.js
- │   ├── missionRefresh.js
- │   ├── session.js
- │   └── supabase.js
- └── store/
-     └── useStore.js
-tests/
- ├── account.test.js
- ├── auth.test.js
- ├── database.test.js
- ├── realtime.test.js
- ├── refresh.test.js
- └── store.test.js
-supabase/
- ├── checks/
- └── migrations/
-```
-
----
-
-## 🚀 Deployment
-
-Use the matching public Supabase URL and key for each environment and register its exact origin in Supabase Auth. For production, set `ASTRAL_PRODUCTION_REF` and follow the [release checklist](PHASE9.md).
-
-Astral is optimized for deployment on:
-
-- Vercel
-- Netlify
-- GitHub Pages
-
-### Deploy on Vercel
-
-```bash
-npm install -g vercel
-```
-
-```bash
-vercel
-```
-
----
-
-## Browser release roadmap
-
-Astral’s first release focuses on individual users. The [Phase 5 planner](PHASE5.md) and [Phase 6 focus and reporting tools](PHASE6.md) are implemented on the development branches.
-
-| Phase | Scope | Status |
-| --- | --- | --- |
-| [7 · Core mission tools](PHASE7.md) | Editing, notes, checklists, recurrence, Trash, undo, JSON transfer and keyboard shortcuts | Core workflow verified on staging |
-| [8 · Desktop experience](PHASE8.md) | Optional guide, keyboard navigation, desktop layout and performance | Verified locally in Chrome and Firefox |
-| [9 · Release](PHASE9.md) | Backups and restore tests, production migrations, authentication checks, release testing, deployment and rollback | Production migrations and local preview checks passed. Hosted release pending |
-| 10 · Collaborative workspaces | Shared missions, invites, roles and team permissions | Deferred until after launch |
-
-Focus and reporting history currently stay in the browser. Synchronizing them across devices remains a separate follow-up.
-
----
-
-## 👨‍💻 Author
-
-### Shriyansh Raut
-
-Built with neon gradients, cinematic blur, and an unhealthy amount of UI obsession.
-
-GitHub:  
-https://github.com/ShriyanshRaut
-
----
-
-## 📜 License
-
-MIT License
-
-Feel free to fork, modify, and build your own productivity universe ✨
+Built by [Shriyansh Raut](https://github.com/ShriyanshRaut) · MIT License
