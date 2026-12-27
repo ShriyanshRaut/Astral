@@ -882,7 +882,6 @@ export default function App({ store, user, signOut }) {
                       <p>{[suggestion.date, suggestion.dueTime, suggestion.priority + " priority", ...suggestion.tags.map(label => "#" + label)].filter(Boolean).join(" · ")}</p>
                     </>
                   )}
-                  <p className={`mt-1 ${t.subtle}`}>Apply fills the form. Review it, then choose Add task to save.</p>
                 </div>
               )}
               <fieldset disabled={draftLocked} className="mission-fields min-w-0 mt-3">
