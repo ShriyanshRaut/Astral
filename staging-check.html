@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Astral · Staging channel check</title>
+<style>
+body{background:#090e1b;color:#e2e8f0;font:17px/1.6 system-ui;margin:12vh auto;max-width:36rem;padding:2rem}
+main{background:#141a2b;padding:2rem;border:1px solid #303953;border-radius:1.5rem}
+b{color:#8fdbff;letter-spacing:.1em;font-size:.8rem} h1{line-height:1.2}
+output{display:block;padding:1rem;background:#090e1b;color:#b6f4dc;border-radius:.7rem}
+a{color:#bccaff}
+</style>
+<main>
+<b>ASTRAL ✦ STAGING</b>
+<h1>Private channel check</h1>
+<p>This checks your signed-in account’s channel and a randomly generated non-owner channel. No missions are fetched or changed.</p>
+<output id="result" aria-live="polite">Checking access…</output>
+<p><a href="/">Return to Astral</a></p>
+</main>
+<script type="module">
+const result = document.querySelector("#result");
+const messages = {
+  passed: "Passed · Own channel joined. Non-owner channel denied.",
+  failed: "Failed · Non-owner channel joined. Keep broadcasts disabled in production.",
+  unknown: "Inconclusive · Check your connection and reload this page.",
+  "sign-in": "Sign in to Astral staging in this browser, then reload this page."
+};
+try {
+  if (import.meta.env.MODE !== "staging" || !import.meta.env.DEV || location.hostname !== "localhost" || location.port !== "5174") {
+    result.textContent = "Only available on the local staging server.";
+  } else {
+    const { supabase } = await import("./src/lib/supabase.js");
+    const { checkChannelAccess } = await import("./supabase/staging/channelCheck.js");
+    result.textContent = messages[await checkChannelAccess(supabase)];
+  }
+} catch {
+  result.textContent = messages.unknown;
+}
+</script>
+</html>

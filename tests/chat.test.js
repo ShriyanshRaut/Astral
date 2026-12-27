@@ -1,0 +1,96 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { contextFor, factualAnswer, planAnswer } from "../src/lib/planner/chat.js";
+import { createAssistant } from "../src/lib/planner/assistant.js";
+
+const date = "2026-12-25";
+const now = new Date(date + "T11:10");
+const tasks = ["DBMS","AI","DSA"].map((text,id) => ({id,text,date,completed:false,tags:[],dueTime:""}));
+const context = contextFor(tasks,date,now,5);
+
+test("chat uses only the chosen date, including completed work and deadlines", () => {
+  const data = contextFor([{...tasks[0],completed:true},{...tasks[1],dueTime:"11:00"},
+    {...tasks[2],dueTime:"12:00"},{...tasks[0],text:"Other day",date:"2026-12-26"}],date,now,5);
+  const text = factualAnswer("Summarize my day",data);
+  assert.match(text,/1 of 3 done/);
+  assert.match(text,/1 past due/);
+  assert.match(text,/12:00/);
+  assert.doesNotMatch(text,/Other day/);
+  assert.match(factualAnswer("Show deadlines",data),/AI \(11:00\)/);
+  assert.doesNotMatch(planAnswer("plan my day",data).text,/DBMS/);
+});
+
+test("a study session respects its time budget and supports a next-step follow-up", () => {
+  const answer = planAnswer("I have 45 minutes",context);
+  assert.match(answer.text,/15 min · DSA/);
+  assert.match(answer.text,/15 min · DBMS/);
+  assert.equal(planAnswer("What next?",context,answer.memory).memory.first,1);
+  assert.match(planAnswer("Start with AI",context).text,/AI for 15 min/);
+  assert.deepEqual(tasks.map(t=>t.text),["DBMS","AI","DSA"]);
+});
+
+test("empty and finished days are handled without made-up work", () => {
+  assert.match(factualAnswer("Plan my day",contextFor([],date,now,5)),/no missions/);
+  assert.match(factualAnswer("Plan my day",contextFor(tasks.map(t=>({...t,completed:true})),date,now,5)),/complete/);
+});
+
+test("read-only fallback works without native browser AI or workers", async () => {
+  const assistant = createAssistant();
+  const reply = await assistant.ask("Plan 30 minutes",context,[]);
+  assert.match(reply.text,/30-minute/);
+  assert.match((await assistant.ask("Delete my missions",context,[])).text,/can’t edit/);
+  assistant.close();
+});
+
+test("execution and shorter follow-ups keep the requested subject and budget", () => {
+  const plan = planAnswer("How do I execute my plan in 30 minutes starting with DBMS?", context);
+  assert.match(plan.text,/30-minute plan/);
+  assert.match(plan.text,/10 min · DBMS/);
+  assert.match(planAnswer("make it shorter",context,plan.memory).text,/5 min · DBMS/);
+});
+
+test("the 45-minute action plan uses saved priorities even with browser AI present", async t => {
+  const availability = t.mock.fn(async () => "available");
+  const original = Object.getOwnPropertyDescriptor(globalThis, "LanguageModel");
+  Object.defineProperty(globalThis, "LanguageModel", { configurable:true, value:{availability} });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, "LanguageModel", original);
+    else delete globalThis.LanguageModel;
+  });
+  const day = ["AI","ML","DBMS"].map((text,id) => ({...tasks[id],text,priority:["low","high","medium"][id]}));
+  const assistant = createAssistant();
+  const ctx = contextFor(day,date,now,5);
+  const reply = await assistant.ask("I have 45 minutes. How should I study?",ctx,[]);
+  assert.deepEqual(reply.plan.blocks.map(b => [b.title,b.minutes,b.start,b.end]),
+    [["ML",20,0,20],["DBMS",15,20,35],["AI",10,35,45]]);
+  assert.match(reply.plan.reason,/ML gets 20 minutes/);
+  assert.match(reply.text,/precision and recall/);
+  assert.match(reply.text,/LEFT JOIN/);
+  assert.match(reply.text,/BFS and DFS/);
+  const thanks = await assistant.ask("hmm thanks",ctx,[reply]);
+  assert.deepEqual(thanks,{text:"You’re welcome!"});
+  assert.match((await assistant.ask("Thanks, what next?",ctx,[reply,thanks])).text,/DBMS for 15 min/);
+  assert.equal(availability.mock.callCount(),0);
+  assistant.close();
+});
+
+test("standalone thanks work even on an empty day, while requests still get answered", async () => {
+  const assistant = createAssistant();
+  const empty = contextFor([],date,now,5);
+  for (const message of ["thanks", "Hmm, thanks!", "OK thank you so much 🙏", "thx"]) {
+    assert.deepEqual(await assistant.ask(message,empty,[]),{text:"You’re welcome!"});
+  }
+  assert.equal((await assistant.ask("Thanks! Plan 30 minutes",context,[])).plan.budget,30);
+  assistant.close();
+});
+
+test("integer minute allocations cover all open missions and exactly exhaust the budget", () => {
+  for (let n=3; n<=100; n++) {
+    const result = planAnswer("Plan "+n+" minutes",context);
+    assert.equal(result.plan.blocks.length,3);
+    assert.equal(result.plan.blocks.reduce((sum,b)=>sum+b.minutes,0),n);
+    assert.ok(result.plan.blocks.every(b=>b.minutes>=1));
+  }
+  assert.match(planAnswer("Plan 2 minutes",context).text,/at least 3 minutes/);
+  assert.equal(planAnswer("Plan 1 hour 30 minutes",context).plan.budget,90);
+});

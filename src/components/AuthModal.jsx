@@ -1,8 +1,9 @@
-import { useState, useRef, useLayoutEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { useState } from "react";
+import { useReducedMotion, motion, AnimatePresence } from "framer-motion";
 import { GitBranch, Sparkles, Loader2 } from "lucide-react";
-import { createPortal } from "react-dom";
+import { PointerEffects } from "./PointerEffects";
 import { supabase } from "../lib/supabase";
+import { signInWithProvider } from "../lib/session";
 
 const PARTICLES = Array.from({ length: 24 }, () => ({
   left:     `${Math.random() * 100}%`,
@@ -15,87 +16,34 @@ const PARTICLES = Array.from({ length: 24 }, () => ({
 }));
 
 const CURSOR = {
-  glowColor:  "rgba(139,92,246,0.25)",
-  glowColor2: "rgba(109,40,217,0.12)",
-  ringColor:  "rgba(167,139,250,0.7)",
-  ringBoxShadow: "0 0 45px rgba(139,92,246,0.55), inset 0 0 12px rgba(109,40,217,0.2)",
-  dotShadow: "0 0 20px rgba(255,255,255,0.95), 0 0 40px rgba(139,92,246,0.7), 0 0 70px rgba(109,40,217,0.4)",
+  gradBlob1: "rgba(186,133,36,0.22)", gradBlob2: "rgba(178,102,48,0.14)",
+  glowColor:  "rgba(217,153,57,0.25)",
+  glowColor2: "rgba(178,102,48,0.12)",
+  ringColor:  "rgba(212,169,79,0.7)",
+  ringBoxShadow: "0 0 45px rgba(217,153,57,0.55), inset 0 0 12px rgba(178,102,48,0.2)",
 };
 
-export function AuthModal() {
+export function AuthModal({ initialError = null }) {
+  const reduced = useReducedMotion();
+  const staging = import.meta.env.DEV && import.meta.env.MODE === "staging";
   const [loading, setLoading] = useState(null);
-  const [error, setError]     = useState(null);
-
-  // Cursor refs
-  const cursorGlowRef = useRef(null);
-  const cursorRingRef = useRef(null);
-  const cursorDotRef  = useRef(null);
-  const cursorTarget  = useRef({ x: 0, y: 0 });
-  const cursorCurrent = useRef({ x: 0, y: 0 });
-  const ringCurrent   = useRef({ x: 0, y: 0 });
-  const bgRef         = useRef(null);
-  const bgMousePos    = useRef({ x: 0.5, y: 0.5 });
-
-  useLayoutEffect(() => {
-    const onMove = (e) => {
-      cursorTarget.current.x = e.clientX;
-      cursorTarget.current.y = e.clientY;
-      bgMousePos.current.x = e.clientX / window.innerWidth;
-      bgMousePos.current.y = e.clientY / window.innerHeight;
-      if (cursorDotRef.current)
-        cursorDotRef.current.style.transform = `translate3d(${e.clientX}px,${e.clientY}px,0)`;
-    };
-    window.addEventListener("mousemove", onMove);
-
-    let raf;
-    const loop = () => {
-      cursorCurrent.current.x += (cursorTarget.current.x - cursorCurrent.current.x) * 0.08;
-      cursorCurrent.current.y += (cursorTarget.current.y - cursorCurrent.current.y) * 0.08;
-      ringCurrent.current.x   += (cursorCurrent.current.x - ringCurrent.current.x) * 0.12;
-      ringCurrent.current.y   += (cursorCurrent.current.y - ringCurrent.current.y) * 0.12;
-
-      if (cursorGlowRef.current)
-        cursorGlowRef.current.style.transform = `translate3d(${cursorCurrent.current.x}px,${cursorCurrent.current.y}px,0)`;
-      if (cursorRingRef.current)
-        cursorRingRef.current.style.transform = `translate3d(${ringCurrent.current.x}px,${ringCurrent.current.y}px,0)`;
-
-      if (bgRef.current) {
-        const mx = bgMousePos.current.x * 100;
-        const my = bgMousePos.current.y * 100;
-        bgRef.current.style.background = `
-          radial-gradient(circle at ${mx}% ${my}%, rgba(91,33,182,0.22) 0%, transparent 40%),
-          radial-gradient(circle at ${100-mx}% ${100-my}%, rgba(6,182,212,0.14) 0%, transparent 35%)
-        `;
-      }
-
-      raf = requestAnimationFrame(loop);
-    };
-    loop();
-
-    return () => {
-      window.removeEventListener("mousemove", onMove);
-      cancelAnimationFrame(raf);
-    };
-  }, []);
+  const [error, setError]     = useState(initialError);
 
   const signIn = async (provider) => {
     setLoading(provider);
     setError(null);
     try {
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider,
-        options: { redirectTo: window.location.origin },
-      });
+      const { error } = await signInWithProvider(supabase, provider, window.location.origin);
       if (error) throw error;
-    } catch (e) {
-      setError(e.message || "Sign-in failed. Try again.");
+    } catch {
+      setError("Sign-in failed. Check your connection and try again.");
       setLoading(null);
     }
   };
 
   return (
     <>
-      <div className="min-h-screen w-full flex items-center justify-center relative overflow-hidden bg-[#030712] cursor-none">
+      <div className="min-h-screen w-full flex items-center justify-center relative overflow-hidden bg-[#1a1208] cursor-none">
 
         <style>{`
           @keyframes floatParticle {
@@ -107,22 +55,22 @@ export function AuthModal() {
         `}</style>
 
         {/* Reactive BG */}
-        <div ref={bgRef} className="pointer-events-none absolute inset-0 z-0 transition-all duration-75" />
+        <PointerEffects theme={CURSOR} reduced={reduced}/>
 
         {/* Static BG glows */}
         <div className="pointer-events-none absolute inset-0 z-0">
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[300px] rounded-full bg-violet-600/10 blur-[100px]" />
-          <div className="absolute bottom-0 right-0 w-72 h-72 rounded-full bg-cyan-500/10 blur-3xl" />
-          <div className="absolute top-1/2 left-0 w-60 h-60 rounded-full bg-fuchsia-500/10 blur-3xl" />
+          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[300px] rounded-full bg-amber-600/10 blur-[100px]" />
+          <div className="absolute bottom-0 right-0 w-72 h-72 rounded-full bg-orange-500/10 blur-3xl" />
+          <div className="absolute top-1/2 left-0 w-60 h-60 rounded-full bg-amber-500/10 blur-3xl" />
         </div>
 
         {/* Particles */}
         <div className="pointer-events-none absolute inset-0 z-[1] overflow-hidden">
-          {PARTICLES.map((p, i) => (
+          {!reduced && PARTICLES.map((p, i) => (
             <div key={i} className="absolute rounded-full"
               style={{ left: p.left, top: p.top, width: p.size, height: p.size,
-                opacity: p.opacity, background: "#a78bfa",
-                boxShadow: `0 0 ${p.glow}px #a78bfa`,
+                opacity: p.opacity, background: "#d4a94f",
+                boxShadow: `0 0 ${p.glow}px #d4a94f`,
                 animationName: "floatParticle", animationDuration: p.duration,
                 animationDelay: p.delay, animationTimingFunction: "ease-in-out",
                 animationIterationCount: "infinite", animationDirection: "alternate" }} />
@@ -131,25 +79,55 @@ export function AuthModal() {
 
         {/* Glass card */}
         <motion.div
-          initial={{ opacity: 0, y: 24, scale: 0.96 }}
+          initial={reduced ? false : { opacity: 0, y: 24, scale: 0.96 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ duration: 0.6, ease: "easeOut" }}
           className="relative z-10 w-full max-w-sm mx-4 rounded-[2rem] border border-white/10 bg-white/[0.06] backdrop-blur-xl shadow-[0_30px_80px_rgba(0,0,0,0.5)] p-10"
         >
           <div className="flex flex-col items-center mb-8">
-            <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-[1.2rem] bg-gradient-to-br from-cyan-400 via-violet-500 to-fuchsia-500 shadow-[0_0_40px_rgba(139,92,246,0.5)]">
+            <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-[1.2rem] bg-gradient-to-br from-amber-200 to-amber-500 text-amber-950 shadow-[0_0_40px_rgba(217,153,57,0.5)]">
               <Sparkles className="h-7 w-7 text-white" />
             </div>
             <h1 className="text-3xl font-black tracking-tight text-white">Astral</h1>
-            <p className="mt-2 text-sm text-white/50 text-center">Your cinematic mission-control OS</p>
+            <p className="mt-2 text-sm text-white/75 text-center">Plan your day and focus on one mission at a time.</p>
           </div>
 
           <div className="flex items-center gap-3 mb-6">
             <div className="flex-1 h-px bg-white/10" />
-            <span className="text-[10px] uppercase tracking-widest text-white/30">Sign in to sync</span>
+            <span className="text-[10px] uppercase tracking-widest text-white/70">Sign in to sync</span>
             <div className="flex-1 h-px bg-white/10" />
           </div>
 
+          {staging ? (
+            <form className="space-y-3 cursor-auto text-white" onSubmit={async event => {
+              event.preventDefault();
+              if (loading) return;
+              const fields = new FormData(event.currentTarget);
+              setLoading("email");
+              setError(null);
+              try {
+                const result = await supabase.auth.signInWithPassword({
+                  email: fields.get("email").trim(),
+                  password: fields.get("password"),
+                });
+                if (result.error) throw result.error;
+              } catch {
+                setError("Check your staging account, password and connection.");
+                setLoading(null);
+              }
+            }}>
+              <p className="text-center text-sm text-amber-200">Astral-Staging · Test accounts only</p>
+              <label className="block text-sm">Email
+                <input className="mt-1 w-full rounded-xl bg-white/10 p-3" name="email" type="email" autoComplete="username" required />
+              </label>
+              <label className="block text-sm">Password
+                <input className="mt-1 w-full rounded-xl bg-white/10 p-3" name="password" type="password" autoComplete="current-password" required />
+              </label>
+              <button type="submit" disabled={!!loading} className="w-full rounded-xl bg-amber-300 text-black p-3 disabled:opacity-50">
+                {loading ? "Signing in…" : "Sign in to staging"}
+              </button>
+            </form>
+          ) : (
           <div className="space-y-3">
             <AuthButton
               label="Continue with Google"
@@ -166,10 +144,11 @@ export function AuthModal() {
               disabled={!!loading}
             />
           </div>
+          )}
 
           <AnimatePresence>
             {error && (
-              <motion.p
+              <motion.p role="alert"
                 initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
                 className="mt-4 text-center text-xs text-red-400"
               >
@@ -178,27 +157,12 @@ export function AuthModal() {
             )}
           </AnimatePresence>
 
-          <p className="mt-8 text-center text-[10px] text-white/25 leading-relaxed">
-            By signing in you agree to nothing sketchy.<br />Your tasks stay yours.
+          <p className="mt-8 text-center text-xs text-white/70 leading-relaxed">
+            Missions sync across devices.<br />Focus history stays in this browser.
           </p>
         </motion.div>
       </div>
 
-      {/* Cursor — portaled outside to avoid stacking context issues */}
-      {createPortal(
-        <>
-          <div ref={cursorGlowRef}
-            className="pointer-events-none fixed left-0 top-0 h-[16rem] w-[16rem] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-40"
-            style={{ zIndex: 2147483647, background: `radial-gradient(circle, ${CURSOR.glowColor} 0%, ${CURSOR.glowColor2} 38%, transparent 72%)`, mixBlendMode: "screen", filter: "blur(58px)", willChange: "transform" }} />
-          <div ref={cursorRingRef}
-            className="pointer-events-none fixed left-0 top-0 h-16 w-16 -translate-x-1/2 -translate-y-1/2 rounded-full"
-            style={{ zIndex: 2147483647, border: `1px solid ${CURSOR.ringColor}`, boxShadow: CURSOR.ringBoxShadow, mixBlendMode: "screen", filter: "blur(1px)", willChange: "transform" }} />
-          <div ref={cursorDotRef}
-            className="pointer-events-none fixed left-0 top-0 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white"
-            style={{ zIndex: 2147483647, mixBlendMode: "screen", boxShadow: CURSOR.dotShadow, willChange: "transform" }} />
-        </>,
-        document.body
-      )}
     </>
   );
 }
