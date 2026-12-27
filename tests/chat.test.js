@@ -164,3 +164,25 @@ test("next skips completed modules and new conversations reset the order", async
   assert.equal((await fresh.ask("Plan my day",study,[])).plan.blocks[0].id,"se-7");
   fresh.close();
 });
+
+test("manual list order controls study steps while priority controls minutes", async () => {
+  const ordered = [5,6,7,1,2].map(n => modules.find(task => task.id === "se-"+n));
+  const day = ordered.map((task,i) => i===0 ? {...task,priority:"low"} : task);
+  const ctx = contextFor(day,date,now,5,"manual");
+  const assistant = createAssistant();
+  const ask = question => assistant.ask(question,ctx,[]);
+  const result = await ask("I have 10 hours, make me a study plan");
+  assert.deepEqual(result.plan.blocks.map(b=>b.id),day.map(t=>t.id));
+  assert.ok(result.plan.blocks[0].minutes < result.plan.blocks[1].minutes);
+  assert.equal(result.plan.blocks.reduce((sum,b)=>sum+b.minutes,0),600);
+  assert.match((await ask("What next?")).text,/^Try Module 6/);
+  assert.match((await ask("make a roadmap with arrows")).text,/Module 5.*\n→ Module 6/);
+  assert.match((await ask("what should I study first?")).text,/^Try Module 5/);
+  assert.match((await ask("start with 7")).text,/^Try Module 7/);
+  assert.match((await ask("what next?")).text,/^Try Module 5/);
+  assistant.close();
+  const updated = contextFor(day.map((t,i)=>({...t,completed:i===0})),date,now,5,"manual");
+  assert.equal(planAnswer("plan my day",updated).plan.blocks[0].id,"se-6");
+  assert.equal(planAnswer("plan my day",contextFor(day,date,now,5,"newest")).plan.blocks[0].id,"se-6");
+  assert.equal(planAnswer("where should I start?",ctx,{},[{}, {relevance:.95}]).memory.first,"se-5");
+});

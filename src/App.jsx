@@ -973,7 +973,7 @@ export default function App({ store, user, signOut }) {
                   className={`mb-3 inline-flex gap-1 items-center rounded-full px-3 py-2 text-xs font-semibold ${t.button}`}>
                   <Trash2 size={14}/>Trash ({trash.length})</button>}
                 <FocusMode focus={focus} tasks={dailyTasks} theme={t}/>
-                <AskAstral historyData={focus.state.history} key={selectedDate} tasks={dailyTasks} date={selectedDate}
+                <AskAstral historyData={focus.state.history} key={selectedDate} tasks={order.day} sort={order.sort} date={selectedDate}
                 now={now} goal={settings.dailyGoal} theme={t} synced={online && syncStatus === "synced"}/>
               </div>}
               {restorable.length>0 && <div role="status" className={`mb-3 flex items-center gap-3 rounded-xl p-3 text-sm ${t.card}`}>

@@ -44,7 +44,7 @@ Open **Custom → Sync this wallpaper** in the browser that has your image. Othe
 
 Private Realtime channels signal when Astral should refresh missions. You can also click the sync indicator to refresh manually. Offline writes aren’t queued. If a save is interrupted, choose **Reload missions** before trying again.
 
-Ask Astral runs locally and cannot edit your missions. Planning suggestions use your saved priorities. Optional on-device models support guided answers. See [how the planner works](PHASES.md#phase-5).
+Ask Astral runs locally and cannot edit your missions. When **Manual order** is selected, Ask Astral follows your list from top to bottom, skips completed missions and uses priority to divide the time. You can request a different order in chat without changing the list. Optional on-device models support guided answers. See [how the planner works](PHASES.md#phase-5).
 
 Mission exports exclude Trash, account IDs and local analytics. Keep exported files private. Legacy lists under `flashy-todo-v4` and `astral-store-v1` remain untouched because their account ownership is unknown.
 

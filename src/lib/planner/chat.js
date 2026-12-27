@@ -8,10 +8,10 @@ const describe = task => task.text + (clock(task) ? " (" + clock(task) + ")" : "
 const names = tasks => tasks.slice(0,8).map(describe).join(", ") +
   (tasks.length > 8 ? " and " + (tasks.length - 8) + " more" : "");
 
-export function contextFor(tasks, date, now, goal) {
+export function contextFor(tasks, date, now, goal, sort) {
   const day = tasks.filter(t => t.date === date);
   return {
-    date, goal, day, open: day.filter(t => !t.completed),
+    date, goal, day, manualOrder: sort === "manual", open: day.filter(t => !t.completed),
     summary: dailySummary(day, date, now, goal),
   };
 }
@@ -24,7 +24,7 @@ const reduceTime = /\b(shorter|less time|quick plan)\b/i;
 
 export function isPlanning(question) {
   return roadmap.test(question) || alternative.test(question) || timeBudget(question) !== null || sessionRequest.test(question) || followUp.test(question)
-    || reduceTime.test(question) || /\b(where should i start|first|start with|begin with)\b/i.test(question);
+    || reduceTime.test(question) || /\b(where should i start|what should i study|first|start with|begin with)\b/i.test(question);
 }
 
 export function timeBudget(question) {
@@ -77,12 +77,12 @@ export function planAnswer(question, context, previous = {}, matches = [], selec
   const prior = candidates.find(item => item.task.id === previous.first);
   const following = !selection && followUp.test(question);
   const fullPlan = selection?.chain || roadmap.test(question) || duration !== null || shorter || sessionRequest.test(question);
-  const single = !!selection || alternative.test(question) || following || (duration === null && !/\b(plan|execute|session)\b/i.test(question) && /\b(first|start|break .*down|step.by.step|how (do|should|can)|focus on|explain)\b/i.test(question));
+  const single = /\b(where should i start|what should i study)\b/i.test(question) || !!selection || alternative.test(question) || following || (duration === null && !/\b(plan|execute|session)\b/i.test(question) && /\b(first|start|break .*down|step.by.step|how (do|should|can)|focus on|explain)\b/i.test(question));
   if (!fullPlan && !direct && !single && !shorter && duration === null && !/\b(plan|tasks?|missions?|study|suggest|schedule|session|execute|help|shorter|next|today|work|organize)\b/i.test(question)) {
     return { text:`I can help with ${names(open)}. Try “Plan 30 minutes” or “How do I start ${open[0].text}?”`, memory:previous };
   }
   // Work with a copy. Never reorder the dashboard or alter a saved priority.
-  const ranked = orderSession(candidates);
+  const ranked = context.manualOrder ? candidates : orderSession(candidates);
   const explicit = selection?.ids ?? [];
   const list = inSequence(inSequence(ranked, previous.order), explicit);
   if (alternative.test(question) && list.length) {
@@ -91,8 +91,15 @@ export function planAnswer(question, context, previous = {}, matches = [], selec
   }
   const next = previous.queue?.map(id => list.find(item => item.task.id === id)).find(Boolean);
   const requested = /\b(start(?:ing)? with|begin with|first)\b/i.test(question) && direct?.relevance === 1 ? direct : null;
-  const first = explicit.length ? list[0] : fullPlan ? requested || (shorter && prior) || list[0]
-    : (following ? next : direct || prior) || list[0];
+  // A semantic match alone should never override a hand-picked sequence.
+  let first = list[0];
+  if (!explicit.length) {
+    if (fullPlan) first = requested || (shorter && prior) || first;
+    else if (following) first = next || first;
+    else if (direct?.relevance === 1 || !(context.manualOrder || previous.order)) {
+      first = direct || prior || first;
+    }
+  }
   if (!first) return { text:"There are no open missions for this date.", memory:{} };
   if (following && !next && previous.queue) {
     return { text:"That was the last step of this plan. Mark anything you finished in Missions, then ask for a fresh plan.", memory:previous };
@@ -121,6 +128,7 @@ export function planAnswer(question, context, previous = {}, matches = [], selec
   const same = blocks.every(b => b.priority === blocks[0].priority);
   const lead = blocks.find(b => b.id === list[0].task.id);
   const reason = order && blocks.length > 1 ? "Following your order. Your saved priorities determine the time for each mission."
+    : context.manualOrder && blocks.length > 1 ? "Following your Missions list from top to bottom. Priorities set the time for each mission."
     : blocks.length === 1 ? "Use the whole session for your one open mission."
     : same ? "Equal priorities get roughly equal time. Switch when each block ends."
     : `${lead.title} gets ${lead.minutes} minutes based on your saved ${lead.priority} priority. If you get stuck, jot down the sticking point and switch on time.`;
