@@ -249,7 +249,7 @@ function MagneticButton({ children, className, onClick, strength=0.23, title, st
   );
 }
 
-function GlowCard({ children, className, glowColor, transitionGlow, style }) {
+function GlowCard({ children, className, glowColor, transitionGlow, style, contentClassName = "" }) {
   return (
     <div className={`relative glow-panel ${className}`} style={style}>
       <div aria-hidden="true" className="panel-highlight pointer-events-none absolute inset-0 rounded-[inherit]"
@@ -258,7 +258,7 @@ function GlowCard({ children, className, glowColor, transitionGlow, style }) {
           boxShadow: transitionGlow || `0 0 0 1px ${glowColor},0 0 30px ${glowColor}`,
           background: `radial-gradient(circle at 50% 0%,${glowColor} 0%,transparent 70%)`,
         }}/>
-      <div className="relative z-10">{children}</div>
+      <div className={`relative z-10 ${contentClassName}`}>{children}</div>
     </div>
   );
 }
@@ -940,7 +940,8 @@ export default function App({ store, user, signOut }) {
           </div>
 
           <GlowCard glowColor={t.cardHoverGlow} transitionGlow={cardTransitionGlow}
-            className={`glass-card mission-panel min-w-0 rounded-[1.4rem] border p-5 ${t.card} z-40`}
+            className={`glass-card mission-panel min-w-0 rounded-[1.4rem] border ${t.card} z-40`}
+            contentClassName="mission-scroll p-5"
             >
             <div className="mb-5">
               <div className="flex flex-wrap gap-2 items-center justify-between mb-4">

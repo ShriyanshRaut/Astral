@@ -287,8 +287,15 @@ i.heat-cell { width: 12px; }
   gap: 22px;
 }
 .planner-column { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+/* Keep the hover outline on the frame, outside the scrolling content. */
 .mission-panel {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
   min-height: 0;
+}
+.mission-scroll {
+  min-width: 0;
+  border-radius: inherit;
   overflow: auto;
   scrollbar-color: #ffffff40 transparent;
   scrollbar-width: thin;
@@ -298,7 +305,8 @@ i.heat-cell { width: 12px; }
   .workspace { height: 100dvh; }
   .dashboard-header { flex-shrink: 0; }
   .dashboard-panels { min-height: 0; grid-template-rows: minmax(0, auto); }
-  .mission-panel { contain: size; overscroll-behavior-y: contain; }
+  .mission-panel { contain: size; }
+  .mission-scroll { overscroll-behavior-y: contain; }
   .planner-column {
     min-height: 0;
     overflow: auto;
@@ -356,7 +364,7 @@ body:has(dialog[open]) { overflow: hidden; }
   .day-metrics > .glass-card { padding:10px; }
   .day-metrics { gap:8px; }
   .dashboard-panels .calendar-days { gap:5px; }
-  .dashboard-panels .glass-card { padding:14px; }
+  .dashboard-panels .glass-card:not(.mission-panel), .mission-scroll { padding:14px; }
   .mission-row { flex-wrap:wrap; }
   .mission-row .mission-actions { gap:1px; }
 }
