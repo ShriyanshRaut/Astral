@@ -220,15 +220,9 @@ Open **Orbit calendar → Productivity insights**. The four rows show weeks by M
 
 The full-week workload highlights all days tied for the most unfinished missions. Selecting one clears search and tag filters and opens that day's active list. Counts reflect the current status of missions by scheduled date, including reschedules. Cleared missions disappear from the figures. No completion history or extra database writes are required.
 
-### Daily summary
-
-The collapsible summary above the mission list follows the selected calendar day. It uses all missions scheduled for that date, including those hidden by search, tags or status filters. It shows progress toward the daily goal, counts of open missions by timing, and the next timed mission. **View open** clears search and tags and selects Active.
-
-The recap names finished and open missions even when none have a due time. Each group lists up to five titles with a length limit, then counts any extras. The summary reflects the current status of retained missions. Completing, clearing or moving a mission updates the summary for its scheduled date. Astral does not record the actual completion date. The summary uses local time and existing synced data without additional requests, database changes or AI services.
-
 ### Ask Astral
 
-Open **Ask Astral** above Daily summary. The chat reads the selected day's synced missions and daily goal, including missions hidden by filters. Try “Plan 45 minutes”, “Start with DBMS”, “What next?” or “Show deadlines”. Responses are advisory. Chat has no store mutation methods. Closing the dialog, changing days or switching accounts discards the conversation. Saved priorities and manual sorting remain available.
+Open **Ask Astral** at the top of the Missions panel. Ask “What’s left?” for a recap. The chat reads the selected day's synced missions and daily goal, including missions hidden by filters. Try “Plan 45 minutes”, “Start with DBMS”, “What next?” or “Show deadlines”. Responses are advisory. Chat has no store mutation methods. Closing the dialog, changing days or switching accounts discards the conversation. Saved priorities and manual sorting remain available.
 
 Summary and deadline answers come from mission data. Session plans use saved priorities to divide whole minutes across open missions. Critical, high, medium and low receive weights of 5, 4, 3 and 2. Earlier due times break priority ties. An explicit starting mission can change the order. Each block includes a concrete action, and “What next?” keeps the allocated time. Other questions can use an available local browser language model. MiniLM matches the question and up to 128 open mission titles and tags to guided planning steps. These are suggested time blocks, not duration predictions. Basic templates work if the model cannot load. Chat does not send questions to a hosted AI API.
 

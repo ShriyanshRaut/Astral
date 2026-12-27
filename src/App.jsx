@@ -25,7 +25,6 @@ import { Analytics } from "./components/ProductivityReport";
 import { FocusMode, FocusHistory } from "./components/FocusMode";
 import { useFocus } from "./lib/useFocus";
 import { AskAstral } from "./components/AskAstral";
-import { DailySummary } from "./components/DailySummary";
 import { ProductivityInsights } from "./components/ProductivityInsights";
 import { WeekInsights } from "./components/WeekInsights";
 import { ReminderSettings, ReminderDelivery } from "./components/Reminders";
@@ -1001,8 +1000,6 @@ export default function App({ store, user, signOut }) {
                   disabled={locked || !completedIds.length}
                   onClick={() => discard(completedIds, selectedDate)} className={`rounded-xl px-3 py-2 text-xs ${t.button}`}>{pages>1 ? "Clear done on page" : "Clear done"}</MagneticButton>
               </div>
-              {loaded && dailyTasks.length>0 && <DailySummary tasks={dailyTasks} date={selectedDate} now={now} goal={settings.dailyGoal}
-                theme={t} showActive={() => { setFilter("active"); setQuery(""); setActiveTag(null); }}/>}
               {(due > 0 || overdue > 0) && (
                 <button className={`mb-3 w-full flex items-center gap-2 rounded-xl p-3 text-xs font-semibold ${t.button}`}
                   onClick={() => { selectDay(today); setFilter("active"); setQuery(""); }}>

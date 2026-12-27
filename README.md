@@ -25,7 +25,7 @@ Shortcuts pause while you type or use a dialog.
 
 - **Organize missions.** Add notes, checklists, tags, priorities and due times. Search titles, notes, checklist steps and tags. Filter by status or sort by priority, due time or creation date. Drag the six-dot handle above or below another mission, or focus it and press ↑ or ↓. This selects **Manual order**. Each day’s order stays in this browser for your account.
 - **Schedule recurring work.** Choose daily, weekdays, weekly or monthly repeats. Completing a recurring mission creates its next occurrence with a fresh checklist. Reopening the original keeps the next occurrence in place.
-- **Review your day.** The daily summary includes missions hidden by filters. See what’s finished, what’s still open and how close you are to your goal.
+- **Review your day.** Use **Active** or **Done** to filter the mission list. For a recap of the whole day, open **Ask Astral** and type “What’s left?”
 - **Get reminders.** Enable **Settings → Due reminders** and allow browser notifications. Sound is optional. Keep Astral open and synced for reminders. Closing the tab, sleep or browser throttling can prevent delivery.
 - **Track focus.** Customize work and break lengths, focus on a mission or choose free focus, and review history by subject. Analytics includes a contribution heatmap and monthly and yearly comparisons.
 - **Recover and transfer missions.** Undo a deletion or restore from Trash. **Clear done** moves only completed missions on the current page to Trash. Each page holds up to 30 missions. Use **Settings → Mission data** to export JSON or preview an import.
