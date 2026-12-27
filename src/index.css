@@ -287,7 +287,26 @@ i.heat-cell { width: 12px; }
   gap: 22px;
 }
 .planner-column { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
-.mission-panel { scrollbar-color: #ffffff40 transparent; max-height: max(660px, calc(100dvh - 110px)); overflow: auto; scrollbar-width: thin; }
+.mission-panel {
+  min-height: 0;
+  overflow: auto;
+  scrollbar-color: #ffffff40 transparent;
+  scrollbar-width: thin;
+}
+@media (width > 865px) {
+  /* The planner sets the row height. Task count never sizes the dashboard. */
+  .workspace { height: 100dvh; }
+  .dashboard-header { flex-shrink: 0; }
+  .dashboard-panels { min-height: 0; grid-template-rows: minmax(0, auto); }
+  .mission-panel { contain: size; overscroll-behavior-y: contain; }
+  .planner-column {
+    min-height: 0;
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #ffffff40 transparent;
+  }
+  .planner-column > .glass-card { flex-shrink: 0; }
+}
 .mission-fields { display: grid; grid-template-columns: 145px minmax(125px,1fr) 150px; gap: 10px; }
 .mission-fields > * { min-width: 0; }
 .mission-fields :is(select,input) { border: 1px solid #ffffff20; height: 38px; }
@@ -343,7 +362,7 @@ body:has(dialog[open]) { overflow: hidden; }
 }
 @media (max-width: 865px) {
   .dashboard-panels { grid-template-columns:minmax(0,1fr); }
-  .mission-panel { max-height:none; }
+  .mission-panel { max-height: 80dvh; }
   .mission-fields { grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); }
   .calendar-body > div:first-child { flex-wrap: wrap; gap:12px; }
 }
