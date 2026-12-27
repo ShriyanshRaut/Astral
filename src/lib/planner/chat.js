@@ -1,3 +1,4 @@
+import { inSequence, requestedSequence } from "./sequence.js";
 import { orderSession, sessionBlocks } from "./session.js";
 import { dailySummary } from "../dailySummary.js";
 import { topicFor, topics } from "./topics.js";
@@ -17,10 +18,12 @@ export function contextFor(tasks, date, now, goal) {
 
 const sessionRequest = /\b(plan|schedule|session|execute|prioriti[sz]e|priorities|assess|allocate|split|divide|time for all|how (should|can|do) i study(?=\s*\??\s*$))\b/i;
 const followUp = /\b(what next|what.?s next|after that|then what|next one|skip it)\b/i;
+const roadmap = /\b(road\s?map|with arrows|arrow diagram)\b/i;
+const alternative = /\b(how else can i study|other ways? to study|another study (method|technique)|study differently)\b/i;
 const reduceTime = /\b(shorter|less time|quick plan)\b/i;
 
 export function isPlanning(question) {
-  return timeBudget(question) !== null || sessionRequest.test(question) || followUp.test(question)
+  return roadmap.test(question) || alternative.test(question) || timeBudget(question) !== null || sessionRequest.test(question) || followUp.test(question)
     || reduceTime.test(question) || /\b(where should i start|first|start with|begin with)\b/i.test(question);
 }
 
@@ -53,8 +56,9 @@ export function factualAnswer(question, { open, day, goal, summary: s }) {
   return null;
 }
 
-export function planAnswer(question, context, previous = {}, matches = []) {
+export function planAnswer(question, context, previous = {}, matches = [], selection = requestedSequence(question, context.open)) {
   const { open } = context;
+  if (selection?.error) return {text:selection.error, memory:previous};
   const duration = timeBudget(question);
   const shorter = reduceTime.test(question);
   const lastBudget = previous.minutes ?? 60;
@@ -71,39 +75,53 @@ export function planAnswer(question, context, previous = {}, matches = []) {
   });
   const direct = candidates.reduce((best, item) => item.relevance > (best?.relevance ?? 0.4) ? item : best, null);
   const prior = candidates.find(item => item.task.id === previous.first);
-  const following = followUp.test(question);
-  const fullPlan = duration !== null || shorter || sessionRequest.test(question);
-  const single = following || (duration === null && !/\b(plan|execute|session)\b/i.test(question) && /\b(first|start|break .*down|step.by.step|how (do|should|can)|focus on|explain)\b/i.test(question));
+  const following = !selection && followUp.test(question);
+  const fullPlan = selection?.chain || roadmap.test(question) || duration !== null || shorter || sessionRequest.test(question);
+  const single = !!selection || alternative.test(question) || following || (duration === null && !/\b(plan|execute|session)\b/i.test(question) && /\b(first|start|break .*down|step.by.step|how (do|should|can)|focus on|explain)\b/i.test(question));
   if (!fullPlan && !direct && !single && !shorter && duration === null && !/\b(plan|tasks?|missions?|study|suggest|schedule|session|execute|help|shorter|next|today|work|organize)\b/i.test(question)) {
     return { text:`I can help with ${names(open)}. Try “Plan 30 minutes” or “How do I start ${open[0].text}?”`, memory:previous };
   }
   // Work with a copy. Never reorder the dashboard or alter a saved priority.
-  const list = orderSession(candidates);
+  const ranked = orderSession(candidates);
+  const explicit = selection?.ids ?? [];
+  const list = inSequence(inSequence(ranked, previous.order), explicit);
+  if (alternative.test(question) && list.length) {
+    const title = prior?.task.text ?? list[0].task.text;
+    return {text:`Try a closed-book round for ${title}.\n\n1. Pick three questions and outline each answer from memory.\n2. Compare with your notes and mark only the missing points.\n3. Explain the hardest answer aloud, then retry it after the next module.\n\nIf writing feels repetitive, record a one-minute explanation and check it against your notes.`, memory:previous};
+  }
   const next = previous.queue?.map(id => list.find(item => item.task.id === id)).find(Boolean);
   const requested = /\b(start(?:ing)? with|begin with|first)\b/i.test(question) && direct?.relevance === 1 ? direct : null;
-  const first = fullPlan ? requested || (shorter && prior) || list[0]
+  const first = explicit.length ? list[0] : fullPlan ? requested || (shorter && prior) || list[0]
     : (following ? next : direct || prior) || list[0];
   if (!first) return { text:"There are no open missions for this date.", memory:{} };
-  if (following && !direct && !next && prior && previous.queue) {
+  if (following && !next && previous.queue) {
     return { text:"That was the last step of this plan. Mark anything you finished in Missions, then ask for a fresh plan.", memory:previous };
   }
   const rest = list.filter(item => item !== first && !(following && previous.seen?.includes(item.task.id)));
   const sequence = [first, ...rest];
-  const memory = { minutes:budget, first:first.task.id, queue:rest.map(x => x.task.id),
+  const order = explicit.length || requested ? sequence.map(item => item.task.id) : previous.order;
+  const memory = { order, minutes:budget, first:first.task.id, queue:rest.map(x => x.task.id),
     seen:[...(following ? previous.seen ?? [] : []), first.task.id] };
   const step = item => item.profile?.step || "Choose a small, visible result. Start with the first action that moves it forward.";
-  const reminder = list.find(item => clock(item.task));
+  const reminder = sequence.filter(item => clock(item.task)).sort((a,b)=>clock(a.task).localeCompare(clock(b.task)))[0];
   const note = reminder && first !== reminder ? `\n\nKeep ${describe(reminder.task)} in mind.` : "";
   if (!fullPlan && (single || direct)) {
     memory.blocks = previous.blocks;
-    return { text:`Try ${describe(first.task)} for ${previous.blocks?.find(b => b.id === first.task.id)?.minutes ?? Math.min(budget, first.profile?.minutes ?? 15)} min.\n\n${step(first)}\n\nFinish by noting what’s left.${rest.length ? " Next up — " + describe(rest[0].task) + "." : ""}` + note, memory };
+    const minutes = previous.blocks?.find(b => b.id === first.task.id)?.minutes ?? Math.min(budget, first.profile?.minutes ?? 15);
+    const pacing = minutes >= 60 ? " Split this block into 25-minute rounds with short breaks inside the time limit." : "";
+    return { text:`Try ${describe(first.task)} for ${minutes} min.${pacing}\n\n${step(first)}\n\nFinish by noting what’s left.${rest.length ? " Next up — " + describe(rest[0].task) + "." : ""}` + note, memory };
   }
   const blocks = sessionBlocks(sequence,budget);
   if (!blocks.length) return { text:`There are ${sequence.length} open missions. Allow at least ${sequence.length} minutes for one minute each, or choose a single mission.`, memory:previous };
   memory.blocks = blocks;
+  if (roadmap.test(question)) {
+    const path = blocks.map(b => `${b.title} (${b.minutes} min)`).join("\n→ ");
+    return {text: `${budget}-minute roadmap\n\n${path}`, memory};
+  }
   const same = blocks.every(b => b.priority === blocks[0].priority);
   const lead = blocks.find(b => b.id === list[0].task.id);
-  const reason = blocks.length === 1 ? "Use the whole session for your one open mission."
+  const reason = order && blocks.length > 1 ? "Following your order. Your saved priorities determine the time for each mission."
+    : blocks.length === 1 ? "Use the whole session for your one open mission."
     : same ? "Equal priorities get roughly equal time. Switch when each block ends."
     : `${lead.title} gets ${lead.minutes} minutes based on your saved ${lead.priority} priority. If you get stuck, jot down the sticking point and switch on time.`;
   const text = [`${budget}-minute plan · ${reason}`, ...blocks.map(b =>

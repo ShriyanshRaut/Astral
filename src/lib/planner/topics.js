@@ -1,6 +1,11 @@
 // Examples describe the work. Minutes are suggested focus blocks, never
 // estimates of the full task duration or deadlines.
 export const topics = {
+  questions: {
+    match: /\bquestions?\s*(?:and|&)\s*answers?\b|\bq\s*&\s*a\b/i,
+    examples: ["Practice exam questions and answers", "Recall answers without notes and review gaps"],
+    minutes: 25, step: "Cover the answers and outline each one from memory. Check your notes, mark missing points and retry the hardest questions.",
+  },
   algorithms: {
     match: /\b(?:dsa|data structures? and algorithms?)\b/i,
     examples: ["Data structures and algorithms coding practice", "Solve a programming problem using trees, arrays or dynamic programming"],

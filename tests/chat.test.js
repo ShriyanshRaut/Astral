@@ -94,3 +94,73 @@ test("integer minute allocations cover all open missions and exactly exhaust the
   assert.match(planAnswer("Plan 2 minutes",context).text,/at least 3 minutes/);
   assert.equal(planAnswer("Plan 1 hour 30 minutes",context).plan.budget,90);
 });
+
+const modules = [2,1,7,6,5].map(n => ({
+  ...tasks[0], id:"se-"+n, text:`Module ${n} SE questions and answers`,
+  priority:n>2 ? "high" : "medium",
+}));
+const study = contextFor(modules,date,now,5);
+
+test("study conversation keeps explicit module order and budget across chat routes", async t => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "LanguageModel");
+  const prompt = t.mock.fn(async () => "Software engineering is the practice of building and maintaining software.");
+  Object.defineProperty(globalThis, "LanguageModel", {configurable:true, value:{
+    availability:async () => "available", create:async () => ({prompt,destroy(){}}),
+  }});
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, "LanguageModel", original);
+    else delete globalThis.LanguageModel;
+  });
+  const assistant = createAssistant();
+  t.after(()=>assistant.close());
+  const history = [];
+  async function ask(question, ctx=study) {
+    const result = await assistant.ask(question,ctx,history);
+    history.push({question},result);
+    return result;
+  }
+  assert.match((await ask("Summarize my day")).text,/0 of 5/);
+  const initial = await ask("I have to complete all this in 10 hours, make me a study plan");
+  assert.equal(initial.plan.budget,600);
+  assert.match(initial.plan.blocks[0].action,/memory/);
+  assert.match((await ask("how else can i study")).text,/closed-book/);
+  assert.match((await ask("make a roadmap with arrows")).text,/→ Module 6/);
+  assert.match((await ask("whats software engineering")).text,/Software engineering/);
+  assert.equal(prompt.mock.calls[0].arguments[0],"whats software engineering");
+  const plan = await ask("imma do 5 then 6 then 7 then 1 then 2");
+  assert.equal(plan.plan.budget,600);
+  assert.deepEqual(plan.plan.blocks.map(b=>b.id),["se-5","se-6","se-7","se-1","se-2"]);
+  assert.match((await ask("start with 5")).text,/Module 5 .*134 min[\s\S]*Next up — Module 6/);
+  assert.match((await ask("what next?")).text,/Module 6 .*133 min/);
+  assert.match((await ask("then what")).text,/Module 7 .*133 min/);
+  assert.match((await ask("what next?")).text,/Module 1 .*100 min/);
+  const updated = contextFor(modules.filter(m=>m.id!=="se-6"),date,now,5);
+  assert.deepEqual((await ask("plan 2 hours",updated)).plan.blocks.map(b=>b.id),["se-5","se-7","se-1","se-2"]);
+  assert.equal(prompt.mock.callCount(),1);
+});
+
+test("module numbers are distinct from time, and unclear requests do not reset a plan", () => {
+  const prior = planAnswer("plan 5 hours",study);
+  assert.equal(prior.plan.budget,300);
+  assert.match(planAnswer("start with 1",study,prior.memory).text,/^Try Module 1 /);
+  assert.match(planAnswer("start with 55",study,prior.memory).text,/couldn’t find/);
+  const ambiguous = contextFor([...modules,{...modules[0],id:"other",text:"Module 5 OS"}],date,now,5);
+  const reply = planAnswer("start with 5",ambiguous,prior.memory);
+  assert.match(reply.text,/Which one/);
+  assert.equal(reply.memory,prior.memory);
+  assert.match(planAnswer("start with Module 5 OS",ambiguous).text,/^Try Module 5 OS/);
+  assert.deepEqual(planAnswer("1 → 2 → 5 → 6 → 7",study).plan.blocks.map(b=>b.id),
+    ["se-1","se-2","se-5","se-6","se-7"]);
+});
+
+test("next skips completed modules and new conversations reset the order", async () => {
+  const assistant = createAssistant();
+  await assistant.ask("5 then 6 then 7 then 1 then 2",study,[]);
+  const completed = modules.map(task => ({...task, completed:task.id==="se-6"}));
+  const latest = contextFor(completed,date,now,5);
+  assert.match((await assistant.ask("what next?",latest,[])).text,/^Try Module 7 .*Next up — Module 1/s);
+  assistant.close();
+  const fresh = createAssistant();
+  assert.equal((await fresh.ask("Plan my day",study,[])).plan.blocks[0].id,"se-7");
+  fresh.close();
+});
