@@ -14,4 +14,6 @@ Before the migration, basic edits and JSON transfer for ordinary missions work. 
 
 ## Validation
 
-The automated suite runs the migration twice in disposable PostgreSQL, exercises ownership policies and recurrence boundaries, and checks store updates and JSON validation. The hosted staging rollout remains a separate check.
+The automated suite runs the migration twice in disposable PostgreSQL, exercises ownership policies and recurrence boundaries, and checks store updates and JSON validation.
+
+On 27 December 2026, the project owner confirmed all three migration checks passed on Astral-Staging and reported success after testing mission editing, notes, daily recurrence, checklist reset and Trash restoration. The local suite passed 107 tests. Live cross-account, second-tab and JSON round-trip checks for Phase 7 remain unconfirmed.
