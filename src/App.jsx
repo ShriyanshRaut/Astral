@@ -469,7 +469,9 @@ export default function App({ store, user, signOut }) {
   const [sortOrder, setSortOrder] = useState("newest");
   const [activeTag, setActiveTag] = useState(null);
   const [selectedDate, setSelectedDate] = useState(() => getLocalIsoDate());
-  const [smartEntry, setSmartEntry] = useState(false);
+  const [entryMode, setEntryMode] = useState("off");
+  const smartEntry = entryMode !== "off";
+  const previewing = entryMode === "preview";
   const [showTimes, setShowTimes] = useState(false);
   const [editing, setEditing] = useState(null);
   const [now, setNow] = useState(() => new Date());
@@ -572,27 +574,28 @@ export default function App({ store, user, signOut }) {
   const goalPct = Math.min(100, (completedOnDate / settings.dailyGoal) * 100);
 
   const resetDraft = useCallback(() => {
+    setEntryMode(mode => mode === "review" ? "preview" : mode);
     setInput(""); setTagInput(""); setDueTime(""); setPriority("medium"); setShowTimes(false);
   }, []);
 
-  const timeChoices = useMemo(() => showTimes && !smartEntry
+  const timeChoices = useMemo(() => showTimes && !previewing
     ? suggestTimes(tasks, selectedDate, now, dueTime) : [],
-    [showTimes, smartEntry, tasks, selectedDate, now, dueTime]);
+    [showTimes, previewing, tasks, selectedDate, now, dueTime]);
 
-  const suggestion = smartEntry && input.trim()
+  const suggestion = previewing && input.trim()
     ? suggestMission({ input, today, now, selectedDate, priority, tagInput, dueTime })
     : null;
   const draftLocked = (busy && !refreshing) || !!storePending;
 
   async function addTask() {
-    if (smartEntry) {
+    if (previewing) {
       if (!suggestion || suggestion.error || draftLocked) return;
       setInput(suggestion.text);
       setPriority(suggestion.priority);
       setTagInput(suggestion.tags.join(", "));
       setDueTime(suggestion.dueTime);
       selectDay(suggestion.date);
-      setSmartEntry(false);
+      setEntryMode("review");
       return;
     }
     const text = input.trim();
@@ -855,7 +858,7 @@ export default function App({ store, user, signOut }) {
               <div className="mb-3 flex items-center justify-between gap-2 flex-wrap">
                 <span className={`text-xs ${t.subtle}`}>New mission · {selectedDate}</span>
                 <button type="button" aria-pressed={smartEntry} disabled={draftLocked}
-                  onClick={() => setSmartEntry(value => !value)}
+                  onClick={() => setEntryMode(smartEntry ? "off" : "preview")}
                   className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${smartEntry ? t.activeCalendar : t.button}`}>
                   <Sparkles size={14}/> Smart entry · {smartEntry ? "On" : "Off"}
                 </button>
@@ -863,18 +866,21 @@ export default function App({ store, user, signOut }) {
               <div className="flex gap-3">
                 <div className="relative min-w-0 flex-1">
                   <Plus className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 opacity-60"/>
-                  <input ref={titleField} aria-keyshortcuts="N" aria-label="Mission title" disabled={draftLocked} value={input} onChange={e=>setInput(e.target.value)}
+                  <input ref={titleField} aria-keyshortcuts="N" aria-label="Mission title" disabled={draftLocked} value={input} onChange={e=>{
+                      setInput(e.target.value);
+                      if (entryMode === "review") setEntryMode("preview");
+                    }}
                     onKeyDown={e=>{ if (e.key==="Enter" && !e.repeat && !e.nativeEvent.isComposing) addTask(); }}
                     placeholder={smartEntry ? "Study DSA tomorrow at 6pm #Study !high" : "Add a new task"}
                     className={`w-full rounded-xl border py-3 pl-11 pr-4 text-sm outline-none transition-all ${t.input} cursor-none`}/>
                 </div>
-                <MagneticButton disabled={smartEntry ? draftLocked || !suggestion || !!suggestion.error : locked} onClick={addTask}
+                <MagneticButton disabled={previewing ? draftLocked || !suggestion || !!suggestion.error : locked} onClick={addTask}
                   className={`rounded-xl px-6 py-3 text-sm font-bold transition-all ${customTheme?"text-white":"bg-gradient-to-r "+t.accent+" "+t.accentText}`}
                   style={accentStyle}>
-                  {smartEntry ? "Apply fields" : "Add task"}
+                  {previewing ? "Apply fields" : "Add task"}
                 </MagneticButton>
               </div>
-              {smartEntry && (
+              {previewing && (
                 <div role="status" className={`mt-3 rounded-xl border p-3 text-xs leading-relaxed break-words ${t.card}`}>
                   {!suggestion ? "Try “Study DSA tomorrow at 6pm #Study !high” or “Take a break in 20 minutes”." : suggestion.error || (
                     <>
@@ -898,7 +904,7 @@ export default function App({ store, user, signOut }) {
                     className={`w-full rounded-lg py-2 pl-8 pr-3 text-xs font-semibold outline-none cursor-none ${t.input}`}/>
                 </div>
               </fieldset>
-              {!smartEntry && (
+              {!previewing && (
                 <div className="mt-2 text-xs">
                   <button type="button" aria-expanded={showTimes} disabled={draftLocked}
                     onClick={() => setShowTimes(open => !open)}

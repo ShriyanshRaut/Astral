@@ -199,7 +199,7 @@ The first increment adds an optional browser-side parser. It runs locally with n
 
 1. Turn on **Smart entry** above the new mission field.
 2. Type `Study DSA tomorrow at 6pm #Study !high`.
-3. Review the suggested title, date, priority, time and tags. **Apply fields** or Enter fills the draft and switches back to ordinary entry.
+3. Review the suggested title, date, priority, time and tags. **Apply fields** or Enter fills the draft. Smart entry stays on for the next mission. Editing the title reopens the preview.
 4. Adjust the fields or calendar as needed, then choose **Add task** to save. Ordinary entry preserves the text you type.
 
 Use trailing instructions separated by spaces. Dates can be today, tomorrow, a full weekday name or YYYY-MM-DD. Weekdays mean the next occurrence after today. Date and time follow the browser's local clock. Relative times such as `Take a break in 20 minutes` or `Review in 2 hours #Work` use the current local clock, even when another day is selected. The preview updates each minute until you apply the fields. For ordinary clock times, omitting a date keeps the selected calendar date. Times take the form `at 6pm`, `at 6:30 pm` or `at 18:30`. Priorities are !low, !medium, !high and !critical. Tags such as #Work and #Deep-focus merge with the tag field. Numeric references such as #1 stay in the title.
