@@ -292,6 +292,10 @@ test("wallpapers allow one bounded image per owner without exposing other accoun
   await assert.rejects(as(A,insert,[A,"https://example.invalid"]),{code:"23514"});
   await assert.rejects(as(A,insert,[A,image+"A".repeat(900000)]),{code:"23514"});
   await as(A,insert,[A,image]);
+  const original = await db.query("select * from account_wallpapers");
+  await db.exec(sql("migrations/20261227000200_account_wallpapers.sql"));
+  assert.deepEqual((await db.query("select * from account_wallpapers")).rows,original.rows);
+  await assert.rejects(as(null,read),{code:"42501"});
   await assert.rejects(as(A,insert,[A,image]),{code:"23505"});
   assert.deepEqual(await as(B,read),[]);
   assert.deepEqual(await as(B,"update account_wallpapers set revision=gen_random_uuid() returning revision"),[]);
@@ -300,4 +304,12 @@ test("wallpapers allow one bounded image per owner without exposing other accoun
   assert.deepEqual(await as(A,read),[{image}]);
   await as(A,"delete from account_wallpapers");
   assert.deepEqual(await as(A,read),[]);
+});
+
+test("wallpaper replay refuses unrelated tables", async t => {
+  const db = await database(t);
+  await db.exec("create table public.account_wallpapers (image text)");
+  await assert.rejects(db.exec(sql("migrations/20261227000200_account_wallpapers.sql")),
+    /Unexpected account_wallpapers/);
+  await db.exec("rollback");
 });
