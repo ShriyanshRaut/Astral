@@ -2,7 +2,7 @@ import { useEffect, createContext, useContext, useMemo, useRef, useState, useCal
 import { createPortal } from "react-dom";
 import { MotionConfig, useReducedMotion, motion, AnimatePresence, useSpring } from "framer-motion";
 import {
-  CircleHelp, Pencil, CalendarDays, Check, ChevronLeft, ChevronRight,
+  GripVertical, CircleHelp, Pencil, CalendarDays, Check, ChevronLeft, ChevronRight,
   Plus, Search, Sparkles, Trash2, Volume2, VolumeX, SkipForward,
   Flame, Target, AlertCircle, Tag, Clock, Settings, X, User, Sliders, ShieldCheck,
   ChevronDown, ImagePlus, Trash, UploadCloud
@@ -10,7 +10,7 @@ import {
 
 import { QuickGuide } from "./components/QuickGuide";
 import { PanelDialog } from "./components/PanelDialog";
-import { missionPage, shortcutAction } from "./lib/desktop";
+import { missionPage, pageSize, shortcutAction } from "./lib/desktop";
 import { useStore } from "zustand";
 import { themeOrder } from "./store/useStore.js";
 import { useWallpaper } from "./lib/useWallpaper";
@@ -29,7 +29,8 @@ import { DailySummary } from "./components/DailySummary";
 import { ProductivityInsights } from "./components/ProductivityInsights";
 import { WeekInsights } from "./components/WeekInsights";
 import { ReminderSettings, ReminderDelivery } from "./components/Reminders";
-import { distinctTags, matchesTag, sortMissions } from "./lib/missionList";
+import { useMissionOrder, useMissionDrag } from "./lib/useMissionOrder";
+import { distinctTags, matchesTag } from "./lib/missionList";
 import { suggestMission } from "./lib/smartEntry";
 import { dueCounts, suggestTimes } from "./lib/schedule";
 import { UserProfile } from "./components/UserProfile";
@@ -466,7 +467,6 @@ export default function App({ store, user, signOut }) {
   const [dueTime, setDueTime]   = useState("");
   const [query, setQuery]       = useState("");
   const [filter, setFilter]     = useState("all");
-  const [sortOrder, setSortOrder] = useState("newest");
   const [activeTag, setActiveTag] = useState(null);
   const [selectedDate, setSelectedDate] = useState(() => getLocalIsoDate());
   const [entryMode, setEntryMode] = useState("off");
@@ -555,14 +555,25 @@ export default function App({ store, user, signOut }) {
   const dailyTasks = useMemo(() => tasks.filter(t => t.date === selectedDate), [tasks, selectedDate]);
   const uniqueTags = useMemo(() => distinctTags(dailyTasks.flatMap(t => t.tags)), [dailyTasks]);
   const tag = uniqueTags.find(label => label.toLowerCase() === activeTag?.toLowerCase()) ?? null;
-  const filteredTasks = useMemo(() => sortMissions(dailyTasks.filter(task => {
+  const order = useMissionOrder(user.id, selectedDate, dailyTasks);
+  const filteredTasks = useMemo(() => order.day.filter(task => {
     const matches = value => value.toLowerCase().includes(query.toLowerCase());
     return (matches(task.text) || matches(task.notes) || task.checklist.some(item=>matches(item.text)) || task.tags.some(matches)) &&
       (filter==="all" || (filter==="active" && !task.completed) || (filter==="done" && task.completed)) &&
       matchesTag(task, tag);
-  }), sortOrder), [dailyTasks, query, filter, tag, sortOrder]);
-  const view = JSON.stringify([selectedDate,filter,tag,query,sortOrder]);
+  }), [order.day, query, filter, tag]);
+  const view = JSON.stringify([selectedDate,filter,tag,query]);
   const {items:visibleTasks,page,pages} = missionPage(filteredTasks,pagination.view===view ? pagination.page : 1);
+  const drag = useMissionDrag(JSON.stringify([view, page, order.sort]), filteredTasks, (id,target,after) => {
+    const index = order.move(filteredTasks,id,target,after);
+    if (index === undefined) return;
+    setPagination({view, page: Math.floor(index / pageSize) + 1});
+    requestAnimationFrame(() => {
+      const handle = document.getElementById("move-" + id);
+      handle?.focus({preventScroll:true});
+      handle?.scrollIntoView({block:"nearest"});
+    });
+  });
   const completedIds = visibleTasks.filter(task => task.completed).map(task => task.id);
 
   const counts = useMemo(() => countByDay(tasks), [tasks]);
@@ -942,8 +953,9 @@ export default function App({ store, user, signOut }) {
                 </div>
                 <div className="flex flex-col items-end gap-2">
                   <div className={`rounded-full border px-4 py-2 text-sm font-bold ${t.button}`}>{pages>1 ? `${visibleTasks.length} of ` : ""}{filteredTasks.length} {filter === "active" ? "Active" : filter === "done" ? "Done" : "Shown"}</div>
-                  <select aria-label="Sort missions" value={sortOrder} onChange={e => setSortOrder(e.target.value)}
+                  <select aria-label="Sort missions" value={order.sort} onChange={e => { order.choose(e.target.value); setPagination({view,page:1}); }}
                     className={`text-xs rounded-xl border px-2 py-1 cursor-pointer [color-scheme:dark] ${t.input}`}>
+                    <option value="manual">Manual order</option>
                     <option value="newest">Newest first</option>
                     <option value="priority">Priority first</option>
                     <option value="time">Earliest time</option>
@@ -1009,7 +1021,9 @@ export default function App({ store, user, signOut }) {
               )}
             </div>
 
-            <div className="mission-list space-y-3">
+            <span className="sr-only" role="status">{order.announcement}</span>
+            {order.warning && <p role="alert" className="mb-3 text-xs">{order.warning}</p>}
+            <div className="mission-list space-y-3" {...drag.list}>
               <AnimatePresence mode="popLayout">
                 {filteredTasks.length===0 ? (
                   <motion.div
@@ -1034,10 +1048,17 @@ export default function App({ store, user, signOut }) {
                   </motion.div>
                 ):(
                   visibleTasks.map(task=>(
-                    <motion.div key={task.id} layout={!reduced && visibleTasks.length<15}
+                    <motion.div key={task.id} data-mission={task.id} layout={!reduced && visibleTasks.length<15}
                       initial={false} animate={{ opacity:1,y:0,scale:1 }}
                       exit={{ opacity:0,x:24,scale:0.95 }} transition={{ duration:0.28 }}
                       className={`mission-row group flex items-start gap-3 rounded-[1.1rem] border p-4 transition-colors ${task.completed?"border-emerald-400/20 bg-emerald-400/5":t.card}`}>
+                      {filteredTasks.length > 1 && (
+                        <button type="button" id={"move-" + task.id} className="mission-grip"
+                          aria-label={"Reorder " + task.text} aria-keyshortcuts="ArrowUp ArrowDown"
+                          title="Drag to reorder or use ↑ and ↓" {...drag.handle(task.id)}>
+                          <GripVertical size={17} aria-hidden="true"/>
+                        </button>
+                      )}
                       <button title={task.completed ? "Reopen task" : "Complete task"} disabled={locked} onClick={()=>toggleTask(task.id)}
                         className={`mt-0.5 flex shrink-0 h-7 w-7 items-center justify-center rounded-full border transition-all ${task.completed?"border-emerald-400 bg-emerald-400 text-white shadow-[0_0_15px_rgba(52,211,153,0.4)]":t.button}`}>
                         <AnimatePresence>

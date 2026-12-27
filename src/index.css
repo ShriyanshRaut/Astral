@@ -350,3 +350,34 @@ body:has(dialog[open]) { overflow: hidden; }
 @media (prefers-reduced-motion:reduce) {
   *, *::before, *::after { animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; }
 }
+
+.mission-row { position: relative; }
+.app-root .workspace button.mission-grip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 32px;
+  margin: 0 -7px 0 -9px;
+  border-radius: 6px;
+  cursor: grab;
+  opacity: .65;
+}
+.mission-grip svg { pointer-events: none; }
+.app-root .workspace button.mission-grip:is(:hover,:focus-visible) {
+  opacity: 1;
+  background: #ffffff17;
+}
+.app-root .workspace button.mission-grip:active { cursor: grabbing; }
+.mission-row[data-dragging] { filter: opacity(.48); }
+.mission-row[data-insert]::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.mission-row[data-insert="before"]::before { top: -8px; }
+.mission-row[data-insert="after"]::before { bottom: -8px; }
