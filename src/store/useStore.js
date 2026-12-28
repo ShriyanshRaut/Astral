@@ -88,7 +88,7 @@ export function createAccountStore(client, owner, storage) {
     let retryInsert = null;
 
     // Serialize reads and writes. Keep the last confirmed snapshot until the server acknowledges.
-    async function run(operation, { load = false, pendingId = null } = {}) {
+    async function run(operation, { load = false, pendingId = null, source = null } = {}) {
       const state = get();
       if (lifetime.signal.aborted || state.busy || (!load && state.syncStatus !== "synced")) return false;
       const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(20000)]);
@@ -98,7 +98,7 @@ export function createAccountStore(client, owner, storage) {
         if (lifetime.signal.aborted) return false;
         set({ tasks, loaded: true,
           writeRevision: state.writeRevision + (!load && tasks !== state.tasks ? 1 : 0),
-          busy: false, refreshing: false, syncStatus: "synced", pendingId: null });
+          busy: false, refreshing: false, syncStatus: "synced", pendingSource: null, pendingId: null });
         return true;
       } catch (error) {
         if (lifetime.signal.aborted) return false;
@@ -113,6 +113,7 @@ export function createAccountStore(client, owner, storage) {
           : "Change unconfirmed. Reload missions before trying again.";
         set({ busy: false, refreshing: false, syncStatus: offline ? "offline" : "error", error: message,
           sessionExpired: expired && !state.pendingId,
+          pendingSource: load ? state.pendingSource : source,
           pendingId: load ? state.pendingId : expired ? null : pendingId });
         return false;
       }
@@ -158,13 +159,13 @@ export function createAccountStore(client, owner, storage) {
 
     return {
       ...preferences(), tasks: [], writeRevision: 0, liveStatus: null, sessionExpired: false, busy: false, refreshing: false, loaded: false, syncStatus: "loading",
-      analyticsError: false, error: null, pendingId: null,
+      analyticsError: false, error: null, pendingSource: null, pendingId: null,
       setSettings: update => set(s => ({ settings: update(s.settings) })),
       setTheme: theme => set({ theme }),
       dispose() {
         lifetime.abort();
         retryInsert = null;
-        set({ tasks: [], sessionExpired: false, loaded: false, busy: false, refreshing: false, syncStatus: "local", error: null, pendingId: null });
+        set({ tasks: [], sessionExpired: false, loaded: false, busy: false, refreshing: false, syncStatus: "local", error: null, pendingSource: null, pendingId: null });
       },
       fetchCloudTasks: () => run(async (_, signal) => {
         const tasks = await loadTasks(client, owner, signal);
@@ -173,7 +174,7 @@ export function createAccountStore(client, owner, storage) {
         }
         return tasks;
       }, { load: true }),
-      addTask(input) {
+      addTask(input, source = "composer") {
         const values = {
           user_id: owner, text: input.text, date: input.date, completed: false,
           priority: input.priority, tags: input.tags, due_time: input.dueTime || null,
@@ -192,7 +193,7 @@ export function createAccountStore(client, owner, storage) {
           const saved = fromRow(row, owner);
           retryInsert = null;
           return [saved, ...tasks];
-        }, { pendingId: id });
+        }, { pendingId: id, source });
       },
       importMissions: additions => run(async (tasks,signal)=>{
         if (!additions.length) return tasks;

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { resolvePreview, savedReply } from "../lib/planner/capture";
 import { createPortal } from "react-dom";
 import { ArrowUp, MessageCircle, X } from "lucide-react";
 import { createAssistant } from "../lib/planner/assistant";
@@ -45,7 +46,7 @@ export function AskAstral(props) {
 const followUpPrompts = ["What next?", "Plan 30 minutes", "Show deadlines"];
 const initialPrompts = ["Focus advice", "Plan my day", "Where should I start?", "Summarize my day"];
 
-function Chat({historyData,tasks, sort, date, now, goal, theme, synced, close}) {
+function Chat({store, reload, historyData,tasks, sort, date, now, goal, theme, synced, close}) {
   const dialog = useRef(null);
   const messages = useRef(null);
   const assistant = useRef(null);
@@ -70,7 +71,20 @@ function Chat({historyData,tasks, sort, date, now, goal, theme, synced, close}) 
   }, [history,pending]);
 
   const context = {...contextFor(tasks, date, now, goal, sort), focusHistory:historyData};
-  const tail = suggesting && !pending ? completionFor(input, context.open) : "";
+  const last = history.at(-1);
+  const confirmed = last?.pendingId && store.getState().tasks.some(task => task.id === last.pendingId);
+  const preview = !confirmed && last?.draft;
+  async function decide(action) {
+    if (!preview || pending || (action === "add" && !synced)) return;
+    setPending(true);
+    const reply = action === "cancel" && last.failed
+      ? {text:"Preview dismissed. Check Missions before adding again."}
+      : await resolvePreview(preview, action, store);
+    setHistory(items => [...items.slice(0,-1), reply]);
+    setPending(false);
+    field.current?.focus();
+  }
+  const tail = !preview && suggesting && !pending ? completionFor(input, context.open) : "";
   function updateSuggestion(el) {
     setSuggesting(el.selectionStart === el.value.length);
   }
@@ -91,10 +105,10 @@ function Chat({historyData,tasks, sort, date, now, goal, theme, synced, close}) 
   }
   async function ask(raw) {
     const question = raw.trim();
-    if (!question || pending) return;
+    if (!question || pending || preview) return;
     setPending(true);
     setInput("");
-    setHistory(h => [...h.slice(-38), {question}]);
+    setHistory(h => [...(confirmed ? [...h.slice(-38,-1), savedReply(last.draft)] : h.slice(-38)), {question}]);
     try {
       const reply = await assistant.current.ask(question, context, history);
       setHistory(h => [...h, reply]);
@@ -120,15 +134,28 @@ function Chat({historyData,tasks, sort, date, now, goal, theme, synced, close}) 
         </header>
         <div role="log" aria-label="Conversation" ref={messages} className="relative flex-1 overflow-y-auto space-y-3 p-5 text-sm leading-relaxed">
           <p>{context.summary.recap || "Your day is clear."} {context.open.length > 0 && "How much time do you have?"}</p>
-          {history.map(({question,text,source,plan},i) => (
+          {history.map(({question,text,source,plan,draft,failed},i) => (
             <div key={i} className={`w-fit max-w-[92%] rounded-2xl border p-3 whitespace-pre-wrap break-words ${question ? "ml-auto " + theme.activeCalendar + " " + theme.accentText : theme.card}`}>
-              {plan ? <ActionPlan plan={plan} theme={theme}/> : question || text}
+              {draft ? (confirmed && i===history.length-1 ? savedReply(draft).text : (
+                <section aria-label="Task preview">
+                  <p className="font-semibold">{draft.text}</p>
+                  <p className={`mt-1 text-xs ${theme.subtle}`}>{[draft.date, draft.dueTime, draft.priority+" priority", ...draft.tags.map(tag=>"#"+tag)].filter(Boolean).join(" · ")}</p>
+                  {failed && <p role="alert" className="mt-2">{synced ? "Save not confirmed. Review before retrying." : "Save not confirmed. Reload missions to check."}</p>}
+                  {!synced && !pending && <button type="button" className="mt-2 underline" onClick={reload}>Reload missions</button>}
+                  <div className="mt-3 flex gap-2">
+                    <button type="button" disabled={!synced || pending} onClick={()=>decide("add")}
+                      className={`rounded-xl px-4 py-2 font-semibold bg-gradient-to-r ${theme.accent} ${theme.accentText}`}>{pending ? "Saving…" : "Add"}</button>
+                    <button type="button" disabled={pending} onClick={()=>decide("cancel")} className={`rounded-xl px-4 py-2 ${theme.button}`}>Cancel</button>
+                  </div>
+                </section>
+              )) : plan ? <ActionPlan plan={plan} theme={theme}/> : question || text}
               {source && <div className={`mt-2 text-[11px] ${theme.subtle}`}>{source}</div>}
             </div>
           ))}
-          {pending && <p role="status">Planning on this device…</p>}
+          {pending && !preview && <p role="status">Planning on this device…</p>}
         </div>
         <div className="p-4 space-y-3">
+          {!preview && <>
           <div className="flex gap-2 flex-wrap">
             {tail ? <button id="astral-completion" type="button" onClick={acceptSuggestion}
               className={`flex items-center gap-2 max-w-full rounded-xl px-3 py-2 text-xs ${theme.button}`}>
@@ -147,12 +174,13 @@ function Chat({historyData,tasks, sort, date, now, goal, theme, synced, close}) 
                   updateSuggestion(e.target);
                 }}
                 onSelect={e => { if (e.target.selectionStart !== input.length) setSuggesting(false); }} onKeyDown={handleKey}
-                placeholder="I have 45 minutes. Help me plan."/>
+                placeholder="Add a task or ask for a plan…"/>
             </div>
             <button aria-label="Send question" disabled={pending || !input.trim()}
               className={`p-2 rounded-lg disabled:opacity-40 bg-gradient-to-r ${theme.accent} ${theme.accentText}`}><ArrowUp size={18}/></button>
           </form>
-          <p className={`text-xs text-center ${theme.subtle}`}>Read-only · Runs locally · Closing clears this chat</p>
+          </>}
+          <p className={`text-xs text-center ${theme.subtle}`}>Only Add saves a task · Closing clears this chat</p>
         </div>
       </div>
     </dialog>

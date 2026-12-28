@@ -1,3 +1,4 @@
+import { captureMission, commandText, help } from "./capture.js";
 import { inSequence, requestedSequence } from "./sequence.js";
 import { focusAdvice } from "../focus.js";
 import { getLocalIsoDate } from "../productivity.js";
@@ -53,9 +54,15 @@ export function createAssistant() {
       lifetime.abort();
       worker?.terminate();
     },
-    async ask(question, context, history) {
+    async ask(question, context, history = []) {
+      const capture = captureMission(question, context, history.at(-1)?.awaitingTitle);
+      if (capture) return capture;
+      if (/^(?:h+e*l+o+|hi+|hey+|yo|help|what can you do)(?: astral)?[!?. ]*$/i.test(question)) {
+        return {text:"Hi! " + help};
+      }
       const acknowledgmentText = acknowledgment(question);
       if (acknowledgmentText) return {text:acknowledgmentText};
+      if (/\b(weather|forecast|sports scores?|stock price|tell me a joke)\b/i.test(question)) return {text:help};
       const ordered = context.manualOrder || !!memory.order;
       const preferredOpen = memory.order
         ? inSequence(context.open.map(task => ({task})), memory.order).map(item => item.task)
@@ -65,13 +72,18 @@ export function createAssistant() {
         return {text:focusAdvice(context.focusHistory ?? [], ordered ? preferredOpen.slice(0,1) : preferredOpen, getLocalIsoDate()),source:"Focus history · This browser"};
       }
       const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(20000)]);
+      const onTopic = /\b(tasks?|missions?|study|focus|work|today|tomorrow|deadline[s]?|due|overdue|summary|summarize|recap|progress|left|next|start|priorities|time|breaks?|revision|revise|habits|organize|productivity)\b/i.test(question)
+        || context.open.some(t => question.toLowerCase().includes(t.text.toLowerCase())
+          || (/\bse\b/i.test(t.text) && /software engineering/i.test(question)));
+      const edit = /^(delete|remove|complete|reschedule|move|mark|change|set)\b/i.test(commandText(question));
+      if (!edit && !onTopic && !isPlanning(question) && !requestedSequence(question, context.open)) return {text:help};
       const definition = /^(?:what(?:'s|’s|s| is| are)|define|explain)\s+(.+?)\s*[?.!]*$/i.exec(question);
       if (definition && !isPlanning(question) && !/\b(my|mine|today|due|deadlines?|overdue|plan|tasks?|missions?|next|left|progress|schedule|summary|priorities|this|that|it)\b/i.test(definition[1])) {
         try {
           const text = await nativeReply(question, context, history, signal, true);
           if (text?.trim()) return {text:text.replace(/\*\*/g, ""), source:"Browser AI"};
         } catch { /* General answers require the browser model. */ }
-        return {text:"Browser AI is unavailable for this question. I can still help you plan your missions."};
+        return {text:help};
       }
       const fact = factualAnswer(question, context);
       if (fact) return {text:fact, source:"Daily summary"};

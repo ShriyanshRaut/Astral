@@ -1,3 +1,4 @@
+import { commandText } from "./capture.js";
 import { inSequence, requestedSequence } from "./sequence.js";
 import { orderSession, sessionBlocks } from "./session.js";
 import { dailySummary } from "../dailySummary.js";
@@ -11,7 +12,7 @@ const names = tasks => tasks.slice(0,8).map(describe).join(", ") +
 export function contextFor(tasks, date, now, goal, sort) {
   const day = tasks.filter(t => t.date === date);
   return {
-    date, goal, day, manualOrder: sort === "manual", open: day.filter(t => !t.completed),
+    date, goal, now, day, manualOrder: sort === "manual", open: day.filter(t => !t.completed),
     summary: dailySummary(day, date, now, goal),
   };
 }
@@ -39,8 +40,8 @@ export function timeBudget(question) {
 
 // Facts come directly from the latest selected day. No model can write to the store.
 export function factualAnswer(question, { open, day, goal, summary: s }) {
-  if (/^(?:please )?(?:delete|add|remove|complete|reschedule|move|mark|change|create|set)\b/i.test(question)) {
-    return "I can help plan, but I can’t edit missions. Use the controls in Missions to make that change.";
+  if (/^(?:delete|add|remove|complete|reschedule|move|mark|change|create|set)\b/i.test(commandText(question))) {
+    return "I can add a new task after confirmation, but I can’t edit existing missions. Use the controls in Missions to make that change.";
   }
   if (!day.length) return "This day has no missions. Add a task to the calendar and I can help break it down.";
   if (!isPlanning(question) && /\b(summary|summarize|recap|progress|how much have i|how many|what.?s left|what is left|list my)\b/i.test(question)) {

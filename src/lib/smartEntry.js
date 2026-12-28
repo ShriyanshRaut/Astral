@@ -27,7 +27,7 @@ function resolveTime(match) {
 }
 
 // Only consume complete trailing instructions. Earlier words belong to the title.
-export function suggestMission({ input, today, now, selectedDate, priority, tagInput, dueTime }) {
+export function suggestMission({ input, today, now, selectedDate, priority, tagInput, dueTime, allowPlain = false }) {
   const words = input.trim().split(/\s+/);
   const tags = [];
   let date, time, level;
@@ -73,7 +73,7 @@ export function suggestMission({ input, today, now, selectedDate, priority, tagI
   }
   const text = input.slice(0, end).trim();
   if (!text) return { error: "Start with a mission title." };
-  if (!date && !time && !level && !tags.length) {
+  if (!allowPlain && !date && !time && !level && !tags.length) {
     return { error: "End with a date, time, #tag or !priority, or switch off Smart entry." };
   }
   const draft = {
