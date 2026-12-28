@@ -63,18 +63,3 @@ test("Ask Astral uses finished round lengths and breaks priority ties by time lo
   assert.match(focusAdvice([],open,getLocalIsoDate()),/No focus time/);
   assistant.close();
 });
-
-test("a short start preserves preferences, active rounds and actual minutes in history", () => {
-  const previous = {...initialFocus,work:45};
-  const quick = changeFocus(previous,{...start,quick:true,work:10,rest:previous.rest},now);
-  assert.equal(quick.work,45);
-  assert.equal(quick.active.mission,"a");
-  assert.equal(remaining(quick.active,now),600000);
-  assert.equal(changeFocus(quick,start,now+1000),quick);
-  const restored = readFocus(JSON.stringify(quick));
-  assert.equal(changeFocus(restored,{type:"finish"},now+75000).history[0].seconds,75);
-  const finished = tick(restored,600000);
-  assert.equal(finished.history[0].seconds,600);
-  assert.equal(finished.active.phase,"break");
-  assert.equal(finished.work,45);
-});

@@ -6,11 +6,11 @@ A personal planner for desktop browsers. Turn a list of tasks into a daily plan,
 
 ## Plan your first focus session
 
-1. Sign in with Google or GitHub. **Just one thing** opens on today. If nothing is open, type `Finish DBMS notes at 6pm` and press Enter or choose **Add**.
-2. Astral suggests the highest-priority open mission, using the earliest due time to break ties. Choose **Start 10 min** for a short Focus Mode round or **Pick another** to cycle through the others. Starting a short round preserves your usual timer settings.
-3. **See all** opens the dashboard. Choose a day in the Orbit calendar and try **Ask Astral** or **Smart entry**. For Smart entry, type `Study DSA tomorrow at 6pm #Study !high`, review **Apply fields**, then choose **Add task**.
-4. **Focus Mode** lets you customize the default 25-minute round and 5-minute break. Mark the mission complete when you’re ready. Open **Analytics** to review your week.
-5. Choose **Just one thing** in Missions to return to today’s suggestion.
+1. Sign in with Google or GitHub and choose a day in the **Orbit calendar**.
+2. Turn on **Smart entry** and type `Study DSA tomorrow at 6pm #Study !high`. Review the preview, choose **Apply fields**, then **Add task** to save.
+3. Select tomorrow in the calendar. Open **Ask Astral** and try “I have 45 minutes. How should I split them?” It uses the selected day’s open missions, priorities and due times to suggest a plan.
+4. Open **Focus Mode**, choose a mission and start the timer. The default round includes 25 minutes of work followed by a 5-minute break. Finishing a round leaves you in control of marking the mission complete.
+5. Open **Analytics** to see your focus time, completed missions and activity by day.
 
 | Shortcut | Action |
 | --- | --- |

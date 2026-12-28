@@ -89,7 +89,7 @@ function FocusScreen({focus,tasks,theme,close}) {
   const selected = open.find(task=>task.id===mission);
   const missionTitle = tasks.find(task=>task.id===active?.mission)?.text;
   const onBreak = active?.phase === "break";
-  const total = active ? (onBreak ? state.rest : active.work ?? state.work) : Number(work);
+  const total = active ? (onBreak ? state.rest : state.work) : Number(work);
   const today = getLocalIsoDate();
   const stats = focusStats(history,today,today);
   const button = "rounded-full p-3 flex items-center justify-center gap-2 " + theme.button;
@@ -180,21 +180,14 @@ function FocusScreen({focus,tasks,theme,close}) {
   </dialog>;
 }
 
-export function FocusMode({focus,tasks,theme,quickTask}) {
+export function FocusMode({focus,tasks,theme}) {
   const [visible,setVisible] = useState(false);
   const {active,notice} = focus.state;
   return <>
-    <button className={`mb-3 inline-flex items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold ${active || quickTask ? theme.activeCalendar:theme.button}`}
-      onClick={()=>{
-        if (quickTask && !active) {
-          prepareBell(window);
-          focus.dispatch({type:"start",quick:true,work:10,rest:focus.state.rest,
-            mission:quickTask.id,subject:quickTask.text});
-        }
-        setVisible(true);
-      }}>
+    <button className={`mb-3 inline-flex items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold ${active?theme.activeCalendar:theme.button}`}
+      onClick={()=>setVisible(true)}>
       {active?.phase==="break"?<Coffee size={15}/>:<Timer size={15}/>}
-      {active ? <>{active.until ? active.phase==="break"?"Break":"Focus" : "Paused"} <Countdown key={active.until} active={active} compact/></> : quickTask ? "Start 10 min" : "Focus Mode"}
+      {active ? <>{active.until ? active.phase==="break"?"Break":"Focus" : "Paused"} <Countdown key={active.until} active={active} compact/></> : "Focus Mode"}
     </button>
     {!visible && notice && <div role="status" className="mb-3 basis-full flex items-center justify-between text-sm">
       {notice}<button className="p-1" aria-label="Dismiss focus reminder" onClick={()=>focus.dispatch({type:"dismiss"})}><X size={16}/></button>

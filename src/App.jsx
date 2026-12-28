@@ -24,7 +24,6 @@ import { ScheduleDialog } from "./components/ScheduleDialog";
 import { Analytics } from "./components/ProductivityReport";
 import { FocusMode, FocusHistory } from "./components/FocusMode";
 import { useFocus } from "./lib/useFocus";
-import { JustOneThing } from "./components/JustOneThing";
 import { CarryOver } from "./components/CarryOver";
 import { AskAstral } from "./components/AskAstral";
 import { ProductivityInsights } from "./components/ProductivityInsights";
@@ -431,7 +430,7 @@ function WallpaperModal({ isOpen, onClose, onApply, onClear, hasCustom, sync, t 
 
 export default function App({ store, user, signOut }) {
   const {
-    tasks: allTasks, importMissions, editTask, moveToTrash, restoreTasks, loaded, analyticsError, settings, setSettings, theme, setTheme, syncStatus, liveStatus, busy, refreshing, error, pendingId: storePending, pendingSource,
+    tasks: allTasks, importMissions, editTask, moveToTrash, restoreTasks, loaded, analyticsError, settings, setSettings, theme, setTheme, syncStatus, liveStatus, busy, refreshing, error, pendingId: storePending,
     addTask: saveTask, rescheduleTask, toggleTask, deleteTask, clearCompleted, fetchCloudTasks,
   } = useStore(store);
   const tasks = useMemo(()=>allTasks.filter(t=>!t.trashedAt),[allTasks]);
@@ -469,9 +468,7 @@ export default function App({ store, user, signOut }) {
   const [query, setQuery]       = useState("");
   const [filter, setFilter]     = useState("all");
   const [activeTag, setActiveTag] = useState(null);
-  const [starting,setStarting] = useState(true);
-  const [quickInput,setQuickInput] = useState("");
-  const [calendarDate, setSelectedDate] = useState(() => getLocalIsoDate());
+  const [selectedDate, setSelectedDate] = useState(() => getLocalIsoDate());
   const [entryMode, setEntryMode] = useState("off");
   const smartEntry = entryMode !== "off";
   const previewing = entryMode === "preview";
@@ -479,7 +476,6 @@ export default function App({ store, user, signOut }) {
   const [editing, setEditing] = useState(null);
   const [now, setNow] = useState(() => new Date());
   const today = getLocalIsoDate(now);
-  const selectedDate = starting ? today : calendarDate;
   const minute = today + "T" + now.toTimeString().slice(0, 5);
   const { due, overdue } = useMemo(() => dueCounts(tasks, now), [tasks, now]);
   useEffect(() => {
@@ -621,9 +617,8 @@ export default function App({ store, user, signOut }) {
 
   const reloadMissions = useCallback(async () => {
     const { pendingId, pendingSource } = store.getState();
-    if (await fetchCloudTasks() && pendingId && store.getState().tasks.some(t => t.id === pendingId)) {
-      if (pendingSource === "composer") resetDraft();
-      if (pendingSource === "quick") setQuickInput("");
+    if (await fetchCloudTasks() && pendingSource === "composer" && pendingId && store.getState().tasks.some(t => t.id === pendingId)) {
+      resetDraft();
     }
   }, [store, fetchCloudTasks, resetDraft]);
 
@@ -646,18 +641,12 @@ export default function App({ store, user, signOut }) {
       if (isSettingsOpen || isWallpaperOpen || document.querySelector("dialog[open]")) return;
       const action=shortcutAction(e);
       if (action==="guide") { e.preventDefault(); setGuide(true); }
-      if (starting && action) {
-        setStarting(false);
-        e.preventDefault();
-        if (action !== "guide") requestAnimationFrame(()=> (action==="search" ? searchField : titleField).current?.focus());
-        return;
-      }
       const target = action==="search" ? searchField.current : action==="compose" ? titleField.current : null;
       if (target) { e.preventDefault(); target.focus(); }
     }
     window.addEventListener("keydown",shortcut);
     return ()=>window.removeEventListener("keydown",shortcut);
-  },[isSettingsOpen,isWallpaperOpen,starting]);
+  },[isSettingsOpen,isWallpaperOpen]);
 
   async function saveEdit(task,draft) {
     if (!await editTask(task,draft)) return false;
@@ -679,10 +668,6 @@ export default function App({ store, user, signOut }) {
     setPagination({view,page});
     searchField.current?.focus();
   }
-  const chat = <AskAstral store={store} reload={reloadMissions} historyData={focus.state.history} key={selectedDate} tasks={order.day} sort={order.sort} date={selectedDate}
-                now={now} goal={settings.dailyGoal} theme={t} synced={online && syncStatus === "synced"}/>;
-  const carryPrompt = loaded && selectedDate === today && <CarryOver key={today} tasks={allTasks} today={today}
-                owner={user.id} theme={t} locked={locked} reschedule={rescheduleTask}/>;
   const cardTransitionGlow=isChangingTheme?t.transitionBoxShadow:undefined;
   const accentStyle=customTheme?.accentGradient?{ background:customTheme.accentGradient, color:"#fff" }:undefined;
 
@@ -733,13 +718,7 @@ export default function App({ store, user, signOut }) {
           </div>
         )}
 
-        {starting ? <JustOneThing tasks={order.day} today={today} theme={t} focus={focus}
-          seeAll={()=>setStarting(false)}
-          input={quickInput} setInput={setQuickInput} pending={pendingSource === "quick" || (busy && !refreshing)} save={saveTask} loaded={loaded}
-          locked={locked} online={online} error={error} reload={reloadMissions}>
-          {chat}
-          {carryPrompt}
-        </JustOneThing> : <div className="workspace relative z-10">
+        <div className="workspace relative z-10">
           <a href="#mission-search" className="skip-link">Skip to mission search</a>
           <header className="dashboard-header">
             <div className="flex items-center gap-3 min-w-0">
@@ -995,10 +974,11 @@ export default function App({ store, user, signOut }) {
                   className={`mb-3 inline-flex gap-1 items-center rounded-full px-3 py-2 text-xs font-semibold ${t.button}`}>
                   <Trash2 size={14}/>Trash ({trash.length})</button>}
                 <FocusMode focus={focus} tasks={dailyTasks} theme={t}/>
-                <button className={`mb-3 rounded-full px-3 py-2 text-xs font-semibold ${t.button}`} onClick={()=>setStarting(true)}>Just one thing</button>
-                {chat}
+                <AskAstral store={store} reload={reloadMissions} historyData={focus.state.history} key={selectedDate} tasks={order.day} sort={order.sort} date={selectedDate}
+                now={now} goal={settings.dailyGoal} theme={t} synced={online && syncStatus === "synced"}/>
               </div>}
-              {carryPrompt}
+              {loaded && selectedDate === today && <CarryOver key={today} tasks={allTasks} today={today}
+                owner={user.id} theme={t} locked={locked} reschedule={rescheduleTask}/>}
               {restorable.length>0 && <div role="status" className={`mb-3 flex items-center gap-3 rounded-xl p-3 text-sm ${t.card}`}>
                 <span className="mr-auto">{restorable.length} moved to Trash</span>
                 <button className="underline" disabled={locked} onClick={()=>restoreTasks(restorable)}>Undo</button>
@@ -1150,7 +1130,7 @@ export default function App({ store, user, signOut }) {
             </nav>}
           </GlowCard>
         </main>
-        </div>}
+        </div>
 
         {isSettingsOpen && (
           <PanelDialog label="Settings" theme={t} close={()=>setIsSettingsOpen(false)}>
