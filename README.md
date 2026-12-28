@@ -6,9 +6,9 @@ A personal planner for desktop browsers. Turn a list of tasks into a daily plan,
 
 ## Plan your first focus session
 
-1. Sign in with Google or GitHub and choose a day in the **Orbit calendar**.
-2. Turn on **Smart entry** and type `Study DSA tomorrow at 6pm #Study !high`. Review the preview, choose **Apply fields**, then **Add task** to save.
-3. Select tomorrow in the calendar. Open **Ask Astral** and try “I have 45 minutes. How should I split them?” It uses the selected day’s open missions, priorities and due times to suggest a plan.
+1. Sign in with Google or GitHub. Astral opens directly on the dashboard with the **Orbit calendar** and **Missions** side by side.
+2. Open **Ask Astral** in Missions and type `add finish DBMS notes tomorrow at 6pm`. Review the title, date and time. Choose **Add** to save or **Cancel** to discard the preview. If you leave out the date, Astral uses the selected day.
+3. Select tomorrow in the calendar. Ask “What next?” or “I have 45 minutes. How should I split them?” to plan your open missions.
 4. Open **Focus Mode**, choose a mission and start the timer. The default round includes 25 minutes of work followed by a 5-minute break. Finishing a round leaves you in control of marking the mission complete.
 5. Open **Analytics** to see your focus time, completed missions and activity by day.
 
@@ -23,8 +23,9 @@ Shortcuts pause while you type or use a dialog.
 
 ## What you can do
 
+- **Use Smart entry.** In the new mission field, turn on **Smart entry** and type `Study DSA tomorrow at 6pm #Study !high`. Choose **Apply fields**, review the details, then choose **Add task**.
 - **Organize missions.** Add notes, checklists, tags, priorities and due times. Search titles, notes, checklist steps and tags. Filter by status or sort by priority, due time or creation date. Drag the six-dot handle above or below another mission, or focus it and press ↑ or ↓. This selects **Manual order**. Each day’s order stays in this browser for your account.
-- **Bring tasks forward.** On today’s list, move unfinished tasks from earlier dates, pick some or leave them where they are. Moving keeps their times. Only the latest occurrence of a recurring series is eligible. Leaving tasks dismisses the prompt for today on this browser.
+- **Bring tasks forward.** If earlier tasks are still open, today’s Missions panel offers **Move to today**, **Pick some** or **Leave them**. Nothing moves automatically. Moving keeps their times. Only the latest occurrence of a recurring series is eligible. Leaving tasks dismisses the prompt for today on this browser.
 - **Schedule recurring work.** Choose daily, weekdays, weekly or monthly repeats. Completing a recurring mission creates its next occurrence with a fresh checklist. Reopening the original keeps the next occurrence in place.
 - **Review your day.** Use **Active** or **Done** to filter the mission list. For a recap of the whole day, open **Ask Astral** and type “What’s left?”
 - **Get reminders.** Enable **Settings → Due reminders** and allow browser notifications. Sound is optional. Keep Astral open and synced for reminders. Closing the tab, sleep or browser throttling can prevent delivery.
