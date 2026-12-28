@@ -24,6 +24,7 @@ import { ScheduleDialog } from "./components/ScheduleDialog";
 import { Analytics } from "./components/ProductivityReport";
 import { FocusMode, FocusHistory } from "./components/FocusMode";
 import { useFocus } from "./lib/useFocus";
+import { CarryOver } from "./components/CarryOver";
 import { AskAstral } from "./components/AskAstral";
 import { ProductivityInsights } from "./components/ProductivityInsights";
 import { WeekInsights } from "./components/WeekInsights";
@@ -976,6 +977,8 @@ export default function App({ store, user, signOut }) {
                 <AskAstral store={store} reload={reloadMissions} historyData={focus.state.history} key={selectedDate} tasks={order.day} sort={order.sort} date={selectedDate}
                 now={now} goal={settings.dailyGoal} theme={t} synced={online && syncStatus === "synced"}/>
               </div>}
+              {loaded && selectedDate === today && <CarryOver key={today} tasks={allTasks} today={today}
+                owner={user.id} theme={t} locked={locked} reschedule={rescheduleTask}/>}
               {restorable.length>0 && <div role="status" className={`mb-3 flex items-center gap-3 rounded-xl p-3 text-sm ${t.card}`}>
                 <span className="mr-auto">{restorable.length} moved to Trash</span>
                 <button className="underline" disabled={locked} onClick={()=>restoreTasks(restorable)}>Undo</button>

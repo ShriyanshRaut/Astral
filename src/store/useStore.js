@@ -30,7 +30,7 @@ function fromRow(row, owner) {
   return {
     id: row.id, text: row.text, completed: !!row.completed, date: row.date,
     priority: row.priority ?? "medium", tags: row.tags?.filter(tag => typeof tag === "string") ?? [], dueTime: row.due_time ?? "",
-    updatedAt: row.updated_at,
+    updatedAt: row.updated_at, repeatParent: row.repeat_parent ?? null,
     extended: Object.hasOwn(row,"trashed_at") && Array.isArray(row.checklist) && typeof row.notes==="string" && typeof row.repeat_rule==="string",
     trashedAt: row.trashed_at ?? null, notes: row.notes ?? "", repeat: row.repeat_rule ?? "none",
     checklist: Array.isArray(row.checklist) ? row.checklist.filter(i=>typeof i?.text==="string" && typeof i.done==="boolean") : [],
