@@ -37,7 +37,7 @@ export function changeFocus(state, action, now) {
   if (a && a.until !== null && now >= a.until) {
     if (a.phase === "break") return {...state, active:null, notice:"Break over. Ready for another round?"};
     const until = a.until + state.rest*60000;
-    const session = {mission:a.mission, subject:a.subject, end:a.until, seconds:state.work*60, complete:true};
+    const session = {mission:a.mission, subject:a.subject, end:a.until, seconds:(a.work ?? state.work)*60, complete:true};
     return {...state, history:[session,...state.history],
       active:until > now ? {...a,phase:"break",until,left:state.rest*60000} : null,
       notice:until > now ? "Focus complete. Take a break." : "Focus and break complete."};
@@ -47,7 +47,7 @@ export function changeFocus(state, action, now) {
       const {work,rest,mission,subject} = action;
       if (a || !valid(work,180) || !valid(rest,60) || !subject.trim()) return state;
       const left = work*60000;
-      return {...state,work,rest,notice:"",active:{mission,subject:subject.trim(),phase:"work",left,until:now+left}};
+      return {...state,work:action.quick ? state.work : work,rest,notice:"",active:{work,mission,subject:subject.trim(),phase:"work",left,until:now+left}};
     }
     case "pause":
       return a?.until ? {...state,active:{...a,left:remaining(a,now),until:null}} : state;
@@ -55,7 +55,7 @@ export function changeFocus(state, action, now) {
       return a?.until === null ? {...state,active:{...a,until:now+a.left}} : state;
     case "finish": {
       if (!a) return state;
-      const seconds = Math.floor((state.work*60000-remaining(a,now))/1000);
+      const seconds = Math.floor(((a.work ?? state.work)*60000-remaining(a,now))/1000);
       if (a.phase === "break" || seconds < 1) return {...state,active:null,notice:""};
       const session = {mission:a.mission,subject:a.subject,end:now,seconds,complete:false};
       return {...state,active:null,history:[session,...state.history],notice:"Session saved."};
