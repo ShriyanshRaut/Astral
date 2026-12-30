@@ -1,14 +1,16 @@
+import { durationMinutes } from "../lib/productivity";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Timer, History, ArrowLeft, Maximize, Minimize, X, Pause, Play, Coffee, Check, SkipForward } from "lucide-react";
-import { durationLabel, focusStats, formatClock, remaining } from "../lib/focus";
+import { elapsed, durationLabel, focusStats, formatClock, remaining } from "../lib/focus";
 import { prepareBell } from "../lib/reminderAudio";
 import { getLocalIsoDate } from "../lib/productivity";
 
 function Countdown({active, total, compact=false}) {
   const [now,setNow] = useState(Date.now);
+  const ticking = active?.started ?? active?.until;
   useEffect(()=>{
-    if (!active?.until) return;
+    if (!ticking) return;
     const refresh = ()=>setNow(Date.now());
     const timer = setInterval(refresh,500);
     document.addEventListener("visibilitychange",refresh);
@@ -16,19 +18,19 @@ function Countdown({active, total, compact=false}) {
       clearInterval(timer);
       document.removeEventListener("visibilitychange",refresh);
     };
-  },[active?.until]);
-  const seconds = active ? Math.ceil(remaining(active,now)/1000) : total;
+  },[ticking]);
+  const seconds = active?.stopwatch ? Math.floor(elapsed(active,now)/1000) : active ? Math.ceil(remaining(active,now)/1000) : total;
   if (compact) return <span className="tabular-nums">{formatClock(seconds)}</span>;
   return <div className="focus-clock">
     <svg viewBox="0 0 260 260" aria-hidden="true">
       <circle cx="130" cy="130" r="124" fill="none" stroke="currentColor" opacity=".1" strokeWidth="4"/>
       <circle cx="130" cy="130" r="124" fill="none" stroke="var(--focus-color)" strokeWidth="4"
-        pathLength="1" strokeDasharray="1" strokeDashoffset={total ? 1-seconds/total : 1} strokeLinecap="round" transform="rotate(-90 130 130)"/>
+        pathLength="1" strokeDasharray="1" strokeDashoffset={active?.stopwatch ? 1-(seconds%60)/60 : total ? 1-seconds/total : 1} strokeLinecap="round" transform="rotate(-90 130 130)"/>
       <circle cx="130" cy="130" r="114" fill="none" stroke="currentColor" opacity=".35" strokeWidth="3"
         pathLength="60" strokeDasharray=".09 .91"/>
     </svg>
     <span className="text-xs font-semibold uppercase tracking-[.22em] opacity-75">
-      {!active ? "Ready" : !active.until ? "Paused" : active.phase === "break" ? "Break" : "Focusing"}
+      {!active ? "Ready" : !(active.started ?? active.until) ? "Paused" : active.phase === "break" ? "Break" : "Focusing"}
     </span>
     <strong role="timer" className="font-medium tabular-nums tracking-tight">{formatClock(seconds)}</strong>
   </div>;
@@ -83,13 +85,14 @@ function FocusScreen({focus,tasks,theme,close}) {
   const [full,setFull] = useState(false);
   const [mission,setMission] = useState(active?.mission || "");
   const [subject,setSubject] = useState(active?.subject || "");
+  const [stopwatch,setStopwatch] = useState(!!active?.stopwatch);
   const [work,setWork] = useState(state.work);
   const [rest,setRest] = useState(state.rest);
   const open = tasks.filter(task=>!task.completed);
   const selected = open.find(task=>task.id===mission);
   const missionTitle = tasks.find(task=>task.id===active?.mission)?.text;
   const onBreak = active?.phase === "break";
-  const total = active ? (onBreak ? state.rest : state.work) : Number(work);
+  const total = active ? (onBreak ? state.rest : state.work) : stopwatch ? 0 : Number(work);
   const today = getLocalIsoDate();
   const stats = focusStats(history,today,today);
   const button = "rounded-full p-3 flex items-center justify-center gap-2 " + theme.button;
@@ -117,7 +120,7 @@ function FocusScreen({focus,tasks,theme,close}) {
   function start(e) {
     e.preventDefault();
     prepareBell(window);
-    dispatch({type:"start",work:Number(work),rest:Number(rest),mission:selected?.id || null,
+    dispatch({type:"start",stopwatch,work:stopwatch?state.work:Number(work),rest:stopwatch?state.rest:Number(rest),mission:selected?.id || null,
       subject:subject.trim() || selected?.text || "General focus"});
   }
   return <dialog ref={modal} aria-label="Focus Mode" onCancel={event=>{
@@ -148,29 +151,37 @@ function FocusScreen({focus,tasks,theme,close}) {
       {error && <p role="alert">Couldn’t save focus data. Check browser storage and retry.</p>}
       {active && <h3 className="text-2xl font-semibold break-words max-w-full">{onBreak?"Stretch and rest your eyes":active.subject}</h3>}
       {!onBreak && missionTitle && missionTitle!==active.subject && <p className="break-words max-w-full">{missionTitle}</p>}
-      <Countdown key={active?.until || "idle"} active={active} total={total>=1 && total<=180 ? Math.round(total*60) : 0}/>
+      <Countdown key={(active?.started ?? active?.until) || "idle"} active={active} total={total>=1 && total<=180 ? Math.round(total*60) : 0}/>
       {active ? <>
         <div className="flex flex-wrap items-center justify-center gap-3">
-          <button className={primary} onClick={()=>{prepareBell(window);dispatch({type:active.until?"pause":"resume"});}}>
-            {active.until?<><Pause size={17}/>Pause</>:<><Play size={17}/>Resume</>}</button>
+          <button className={primary} onClick={()=>{prepareBell(window);dispatch({type:(active.started ?? active.until)?"pause":"resume"});}}>
+            {(active.started ?? active.until)?<><Pause size={17}/>Pause</>:<><Play size={17}/>Resume</>}</button>
           <button className={button} onClick={()=>dispatch({type:"finish"})}>
-            {onBreak?<><SkipForward size={16}/>Skip break</>:<><Check size={16}/>Finish early</>}</button>
+            {onBreak?<><SkipForward size={16}/>Skip break</>:<><Check size={16}/>{active.stopwatch?"Stop and save":"Finish early"}</>}</button>
         </div>
-        <p className={`text-sm ${theme.subtle}`}>{onBreak?"Start the next round when you’re ready.":state.rest+" min break starts automatically. You can return to the dashboard."}</p>
+        <p className={`text-sm ${theme.subtle}`}>{active.stopwatch?"Stop to save your time. No automatic break.":onBreak?"Start the next round when you’re ready.":state.rest+" min break starts automatically. You can return to the dashboard."}</p>
       </> : <form onSubmit={start} className="w-full max-w-md space-y-4">
+        <div className="flex gap-2 justify-center">
+          {["Pomodoro","Stopwatch"].map(mode=><button type="button" key={mode}
+            aria-pressed={stopwatch===(mode==="Stopwatch")}
+            className={stopwatch===(mode==="Stopwatch")?primary:button}
+            onClick={()=>setStopwatch(mode==="Stopwatch")}>{mode}</button>)}
+        </div>
         <div className="grid grid-cols-2 gap-3 text-left text-xs">
           <label>Mission<select value={selected?.id || ""} onChange={e=>{
             setMission(e.target.value);
+            const tag = open.find(t=>t.id===e.target.value)?.tags.find(t=>durationMinutes(t));
+            setWork(durationMinutes(tag) || state.work);
             setSubject(open.find(t=>t.id===e.target.value)?.text || "");
           }}>
             <option value="">Free focus</option>
             {open.map(task=><option key={task.id} value={task.id}>{task.text}</option>)}
           </select></label>
           <label>Subject<input value={subject} onChange={e=>setSubject(e.target.value)} placeholder="General focus" maxLength={160}/></label>
-          <label>Focus (min)<input required type="number" min="1" max="180" value={work} onChange={e=>setWork(e.target.value)}/></label>
-          <label>Break (min)<input required type="number" min="1" max="60" value={rest} onChange={e=>setRest(e.target.value)}/></label>
+          {!stopwatch && <><label>Focus (min)<input required type="number" min="1" max="180" value={work} onChange={e=>setWork(e.target.value)}/></label>
+          <label>Break (min)<input required type="number" min="1" max="60" value={rest} onChange={e=>setRest(e.target.value)}/></label></>}
         </div>
-        <button type="submit" className={primary+" mx-auto"}><Play size={17}/>Start focus</button>
+        <button type="submit" className={primary+" mx-auto"}><Play size={17}/>{stopwatch?"Start stopwatch":"Start focus"}</button>
         <p className={`text-xs ${theme.subtle}`}>Keep Astral open for alerts. Sound and desktop banners follow reminder settings. Your subject history stays in this browser.</p>
         <button type="button" className={button+" mx-auto text-sm"} onClick={()=>setShowHistory(true)}>
           <History size={16}/>Check history
@@ -187,7 +198,7 @@ export function FocusMode({focus,tasks,theme}) {
     <button className={`mb-3 inline-flex items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold ${active?theme.activeCalendar:theme.button}`}
       onClick={()=>setVisible(true)}>
       {active?.phase==="break"?<Coffee size={15}/>:<Timer size={15}/>}
-      {active ? <>{active.until ? active.phase==="break"?"Break":"Focus" : "Paused"} <Countdown key={active.until} active={active} compact/></> : "Focus Mode"}
+      {active ? <>{(active.started ?? active.until) ? active.phase==="break"?"Break":"Focus" : "Paused"} <Countdown key={active.until} active={active} compact/></> : "Focus Mode"}
     </button>
     {!visible && notice && <div role="status" className="mb-3 basis-full flex items-center justify-between text-sm">
       {notice}<button className="p-1" aria-label="Dismiss focus reminder" onClick={()=>focus.dispatch({type:"dismiss"})}><X size={16}/></button>

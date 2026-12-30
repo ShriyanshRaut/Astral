@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChartColumn, ChevronLeft, ChevronRight, X, CheckCircle2, Timer, CalendarDays } from "lucide-react";
-import { activityDays, calendarGrid, chartBars, completionPrefix, localDate, periodStart, ranges, readCompletions, totals } from "../lib/productivityReports.js";
+import { tagStats, activityDays, calendarGrid, chartBars, completionPrefix, localDate, periodStart, ranges, readCompletions, totals } from "../lib/productivityReports.js";
 import { durationLabel } from "../lib/focus";
 
 const fmt = (iso,options) => localDate(iso).toLocaleDateString("en-US",options);
@@ -125,6 +125,7 @@ function Report({owner,history,tasks,today,theme,close,analyticsError}) {
   },[owner]);
   const days = useMemo(()=>activityDays(records??[],history,tasks),[records,history,tasks]);
   const range = ranges(anchor,yearly,today);
+  const tags = tagStats(days,tasks,range);
   const current = totals(days,range.start,range.end);
   const prior = totals(days,range.previous,range.previousEnd);
   const bars = chartBars(days,range,yearly);
@@ -187,6 +188,15 @@ function Report({owner,history,tasks,today,theme,close,analyticsError}) {
           </div>)}
         </section>
       </div>
+      <section className="report-panel">
+        <h3>Activity by tag</h3>
+        <p className="text-xs opacity-75 my-2">Current mission tags for this period. Each tag gets the full session time.</p>
+        {!tags.length && <p className="text-sm">Add a tag to a mission in this period to see it here.</p>}
+        {tags.map(row=><div key={row.label} className="flex justify-between gap-2 py-2 text-sm">
+          <span className="break-all">#{row.label}</span>
+          <span className="shrink-0">{row.done} done · {durationLabel(row.seconds)}</span>
+        </div>)}
+      </section>
       <p className="opacity-70 text-xs">Based on this account’s history in this browser. Only completions confirmed here since tracking began are counted. Reopening removes the count. Clearing completed missions preserves it. Focus time uses the session end date.</p>
     </div>
   </dialog>;

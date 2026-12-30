@@ -45,7 +45,7 @@ export function factualAnswer(question, { open, day, goal, summary: s }) {
   }
   if (!day.length) return "This day has no missions. Add a task to the calendar and I can help break it down.";
   if (!isPlanning(question) && /\b(summary|summarize|recap|progress|how much have i|how many|what.?s left|what is left|list my)\b/i.test(question)) {
-    return [s.recap, `${s.done} of ${s.total} done. ` + (s.toGoal ? `${s.toGoal} more to reach your goal of ${goal}.` : "Daily goal reached."),
+    return [s.recap, `${s.done} of ${s.total} done. ` + (!goal ? "Rest day." : s.toGoal ? `${s.toGoal} more to reach your goal of ${goal}.` : "Daily goal reached."),
       s.overdue ? s.overdue + " past due." : "", s.next ? `Next at ${s.next.time} — ${s.next.title}.` : ""].filter(Boolean).join(" ");
   }
   if (!open.length) return "All missions on this date are complete. " + s.recap;

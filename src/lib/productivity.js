@@ -21,12 +21,22 @@ export function countByDay(tasks) {
   return counts;
 }
 
-export function streakDays(counts, today, forgiving) {
+export function durationMinutes(tag) {
+  const minutes = Number(/^(\d{1,3})min$/i.exec(tag)?.[1]);
+  return minutes >= 1 && minutes <= 180 ? minutes : 0;
+}
+
+export function goalFor(date, base, goals = {}) {
+  return goals[new Date(date+"T12:00:00").getDay()] ?? base;
+}
+
+export function streakDays(counts, today, forgiving, goals = {}) {
   let date = today;
   if (forgiving && !counts.get(date)?.done) date = shiftDay(date, -1);
   let streak = 0;
-  while (counts.get(date)?.done) {
-    streak++;
+  if (Array.from({length:7},(_,i)=>goals[i]).every(n=>n===0)) return 0;
+  while (counts.get(date)?.done || goalFor(date,1,goals)===0) {
+    if (goalFor(date,1,goals)) streak++;
     date = shiftDay(date, -1);
   }
   return streak;
@@ -47,11 +57,14 @@ export function weekSummary(counts, selected) {
 }
 
 // These are scheduled-date statistics. Clearing a mission removes it from the totals.
-export function weekInsights(counts, week, goal) {
+export function weekInsights(counts, week, goal, goals) {
   const previous = weekSummary(counts, shiftDay(week.days[0].iso, -7));
   return {
     remaining: week.total - week.done,
-    goalDays: week.days.filter(day => day.done >= goal).length,
+    goalDays: week.days.filter(day => {
+      const target = goalFor(day.iso,goal,goals);
+      return target > 0 && day.done >= target;
+    }).length,
     activeDays: week.days.filter(day => day.done > 0).length,
     previousDone: previous.done,
     previousTotal: previous.total,

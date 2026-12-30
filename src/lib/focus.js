@@ -12,10 +12,15 @@ export function readFocus(raw) {
   if (!valid(data.work,180) || !valid(data.rest,60) || !Array.isArray(data.history)
     || !data.history.every(s => typeof s.subject === "string" && Number.isFinite(s.seconds) && Number.isFinite(s.end))
     || (a && (!["work","break"].includes(a.phase) || !Number.isFinite(a.left)
+      || (a.stopwatch && (a.until !== null || (a.started !== null && !Number.isFinite(a.started))))
       || (a.until !== null && !Number.isFinite(a.until)) || typeof a.subject !== "string"))) {
     throw Error("Invalid focus data");
   }
   return data;
+}
+
+export function elapsed(a, now) {
+  return a.left + (a.started == null ? 0 : Math.max(0, now - a.started));
 }
 
 export function remaining(a, now) {
@@ -34,6 +39,19 @@ export function durationLabel(seconds) {
 // Each transition is based on an absolute deadline. Never create unattended work cycles.
 export function changeFocus(state, action, now) {
   const a = state.active;
+  if (a?.stopwatch) {
+    if (action.type === "resume" && a.started != null) return state;
+    if (action.type === "pause" && a.started != null)
+      return {...state,active:{...a,left:elapsed(a,now),started:null}};
+    if (action.type === "resume" && a.started == null)
+      return {...state,active:{...a,started:now}};
+    if (action.type === "finish") {
+      const seconds = Math.floor(elapsed(a,now)/1000);
+      const session = {mission:a.mission,subject:a.subject,seconds,end:now,complete:true,stopwatch:true};
+      return {...state,active:null,notice:seconds?"Session saved.":"",
+        history:seconds?[session,...state.history]:state.history};
+    }
+  }
   if (a && a.until !== null && now >= a.until) {
     if (a.phase === "break") return {...state, active:null, notice:"Break over. Ready for another round?"};
     const until = a.until + state.rest*60000;
@@ -46,6 +64,8 @@ export function changeFocus(state, action, now) {
     case "start": {
       const {work,rest,mission,subject} = action;
       if (a || !valid(work,180) || !valid(rest,60) || !subject.trim()) return state;
+      if (action.stopwatch) return {...state,notice:"",active:{
+        mission,subject:subject.trim(),phase:"work",stopwatch:true,started:now,left:0,until:null}};
       const left = work*60000;
       return {...state,work,rest,notice:"",active:{mission,subject:subject.trim(),phase:"work",left,until:now+left}};
     }

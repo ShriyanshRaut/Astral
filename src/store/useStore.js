@@ -16,6 +16,8 @@ function preferences(saved) {
   return {
     theme: themeOrder.includes(saved?.theme) ? saved.theme : themeOrder[0],
     settings: {
+      weekdayGoals: Object.fromEntries(Object.entries(s?.weekdayGoals ?? {}).filter(([key,n])=>
+        /^[0-6]$/.test(key) && Number.isInteger(n) && n>=0 && n<=100)),
       dailyGoal: Number.isSafeInteger(s?.dailyGoal) && s.dailyGoal > 0 ? s.dailyGoal : defaults.dailyGoal,
       userName: typeof s?.userName === "string" ? s.userName : defaults.userName,
       reducedEffects: s?.reducedEffects === true,

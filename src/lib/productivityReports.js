@@ -1,4 +1,4 @@
-import { getLocalIsoDate, shiftDay } from "./productivity.js";
+import { durationMinutes, getLocalIsoDate, shiftDay } from "./productivity.js";
 
 export const completionPrefix = owner => "astral-done-v1:" + owner + ":";
 
@@ -111,4 +111,31 @@ export function calendarGrid(year) {
   const cells = [];
   for (let iso=monday;iso<=year+"-12-31";iso=shiftDay(iso,1)) cells.push(iso);
   return cells;
+}
+
+// Each tag receives the full event. Multi-tag rows aren't additive.
+export function tagStats(days,tasks,{start,end}) {
+  const labels = new Map(tasks.map(t=>[t.id,t.tags]));
+  const result = new Map();
+  function record(tags,event) {
+    const seen = new Set();
+    for (const label of tags) {
+      const key = label.trim().toLowerCase();
+      if (!key || seen.has(key) || durationMinutes(key)) continue;
+      seen.add(key);
+      const row = result.get(key) ?? {label,done:0,seconds:0};
+      if (event?.title) row.done++;
+      else if (event) row.seconds += event.seconds;
+      result.set(key,row);
+    }
+  }
+  // Include subjects that were scheduled but never studied.
+  for (const task of tasks) {
+    if (task.date >= start && task.date <= end) record(task.tags);
+  }
+  for (const [iso,day] of days) {
+    if (iso < start || iso > end) continue;
+    for (const event of day.events) record(labels.get(event.mission ?? event.id) ?? [],event);
+  }
+  return [...result.values()].sort((a,b)=>b.seconds-a.seconds || b.done-a.done);
 }

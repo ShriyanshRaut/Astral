@@ -60,6 +60,10 @@ export function createAssistant() {
       if (/^(?:h+e*l+o+|hi+|hey+|yo|help|what can you do)(?: astral)?[!?. ]*$/i.test(question)) {
         return {text:"Hi! " + help};
       }
+      if (/^(?:how (?:do i|can i|to) |show )?(?:use |start )?(?:a |the )?stopwatch[?.!]*$/i.test(question.trim()))
+        return {text:"Open Focus Mode, choose Stopwatch, select a mission and click Start stopwatch. Stop and save records your time."};
+      if (/^(?:how (?:do i|can i|to) )?(?:set |add )?(?:a )?rest days?[?.!]*$/i.test(question.trim()))
+        return {text:"In Settings, expand Weekday goals and rest days. Enter 0 for a rest day. Your streak will carry across it."};
       const acknowledgmentText = acknowledgment(question);
       if (acknowledgmentText) return {text:acknowledgmentText};
       if (/\b(weather|forecast|sports scores?|stock price|tell me a joke)\b/i.test(question)) return {text:help};

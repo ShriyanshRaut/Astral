@@ -35,7 +35,7 @@ import { suggestMission } from "./lib/smartEntry";
 import { dueCounts, suggestTimes } from "./lib/schedule";
 import { UserProfile } from "./components/UserProfile";
 
-import { countByDay, getLocalIsoDate, shiftDay, streakDays, weekSummary } from "./lib/productivity";
+import { durationMinutes, goalFor, countByDay, getLocalIsoDate, shiftDay, streakDays, weekSummary } from "./lib/productivity";
 
 const AUDIO_TRACKS = [
   { name: "Lo-Fi Study",   url: "https://cdn.pixabay.com/audio/2022/05/27/audio_1808fbf07a.mp3" },
@@ -553,6 +553,9 @@ export default function App({ store, user, signOut }) {
   };
 
   const dailyTasks = useMemo(() => tasks.filter(t => t.date === selectedDate), [tasks, selectedDate]);
+  const savedTags = useMemo(()=>distinctTags(tasks.flatMap(t=>t.tags)).filter(tag=>!durationMinutes(tag)),[tasks]);
+  const enteredTags = distinctTags(tagInput.split(","));
+  const estimate = enteredTags.find(tag=>durationMinutes(tag));
   const uniqueTags = useMemo(() => distinctTags(dailyTasks.flatMap(t => t.tags)), [dailyTasks]);
   const tag = uniqueTags.find(label => label.toLowerCase() === activeTag?.toLowerCase()) ?? null;
   const order = useMissionOrder(user.id, selectedDate, dailyTasks);
@@ -578,11 +581,12 @@ export default function App({ store, user, signOut }) {
 
   const counts = useMemo(() => countByDay(tasks), [tasks]);
   const week = useMemo(() => weekSummary(counts, selectedDate), [counts, selectedDate]);
-  const currentStreak = useMemo(() => streakDays(counts, today, settings.forgivingStreak),
-    [counts, today, settings.forgivingStreak]);
+  const currentStreak = useMemo(() => streakDays(counts, today, settings.forgivingStreak, settings.weekdayGoals),
+    [counts, today, settings.forgivingStreak, settings.weekdayGoals]);
   const completedOnDate = counts.get(selectedDate)?.done ?? 0;
   const progress = dailyTasks.length ? Math.round(completedOnDate / dailyTasks.length * 100) : 0;
-  const goalPct = Math.min(100, (completedOnDate / settings.dailyGoal) * 100);
+  const target = goalFor(selectedDate,settings.dailyGoal,settings.weekdayGoals);
+  const goalPct = target ? Math.min(100, completedOnDate / target * 100) : 0;
 
   const resetDraft = useCallback(() => {
     setEntryMode(mode => mode === "review" ? "preview" : mode);
@@ -828,7 +832,7 @@ export default function App({ store, user, signOut }) {
                 <div className="mt-2 h-1 overflow-hidden rounded-full bg-current/10">
                   <div className={`h-full rounded-full bg-gradient-to-r transition-all ${t.progress}`} style={{width: `${week.percent}%`}} />
                 </div>
-                <WeekInsights counts={counts} week={week} goal={settings.dailyGoal} theme={t} selectDay={selectDay}/>
+                <WeekInsights counts={counts} week={week} goal={settings.dailyGoal} goals={settings.weekdayGoals} theme={t} selectDay={selectDay}/>
                 <FocusHistory history={focus.state.history} start={week.days[0].iso} end={week.days[6].iso} theme={t}/>
                 <ProductivityInsights counts={counts} week={week} today={today} theme={t}
                   openActive={iso => { selectDay(iso); setFilter("active"); setQuery(""); }}/>
@@ -841,7 +845,7 @@ export default function App({ store, user, signOut }) {
                     <Target className="w-3.5 h-3.5"/> Daily Target
                   </div>
                   <div className="text-3xl font-black leading-none">
-                    {completedOnDate} <span className="text-xl font-medium opacity-40">/ {settings.dailyGoal}</span>
+                    {target ? <>{completedOnDate} <span className="text-xl font-medium opacity-40">/ {target}</span></> : <span className="text-xl">Rest day</span>}
                   </div>
                   <div className="w-full bg-black/30 h-1.5 rounded-full mt-4 overflow-hidden relative">
                     <motion.div initial={{ width:0 }} animate={{ width:`${goalPct}%` }}
@@ -922,6 +926,19 @@ export default function App({ store, user, signOut }) {
                     className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-semibold ${t.button}`}>
                     <Clock size={14}/> {showTimes ? "Hide suggestions" : "Suggest times"}
                   </button>
+                  <select aria-label="Estimated duration" disabled={draftLocked} value={estimate || ""}
+                    className={`ml-2 rounded-full px-2 py-1.5 ${t.button}`}
+                    onChange={e=>setTagInput([...enteredTags.filter(tag=>!durationMinutes(tag)),e.target.value].filter(Boolean).join(", "))}>
+                    <option value="">Duration</option>
+                    {distinctTags([...(estimate?[estimate]:[]),...[10,15,20,25,30,45,60,90,120,180].map(n=>n+"min")]).map(tag=>
+                      <option key={tag} value={tag}>{durationMinutes(tag)} min</option>)}
+                  </select>
+                  {savedTags.length>0 && <select className={`ml-2 max-w-32 rounded-full px-2 py-1.5 ${t.button}`}
+                    aria-label="Reuse tag" value="" disabled={draftLocked}
+                    onChange={e=>setTagInput(distinctTags([...enteredTags,e.target.value]).join(", "))}>
+                    <option value="">Reuse tag</option>
+                    {savedTags.map(tag=><option key={tag} value={tag}>{tag}</option>)}
+                  </select>}
                   {showTimes && (
                     <div role="status" className="mt-2 flex flex-wrap items-center gap-2">
                       {!online || syncStatus !== "synced" ? "Waiting for missions to sync…" :
@@ -975,7 +992,7 @@ export default function App({ store, user, signOut }) {
                   <Trash2 size={14}/>Trash ({trash.length})</button>}
                 <FocusMode focus={focus} tasks={dailyTasks} theme={t}/>
                 <AskAstral store={store} reload={reloadMissions} historyData={focus.state.history} key={selectedDate} tasks={order.day} sort={order.sort} date={selectedDate}
-                now={now} goal={settings.dailyGoal} theme={t} synced={online && syncStatus === "synced"}/>
+                now={now} goal={target} theme={t} synced={online && syncStatus === "synced"}/>
               </div>}
               {loaded && selectedDate === today && <CarryOver key={today} tasks={allTasks} today={today}
                 owner={user.id} theme={t} locked={locked} reschedule={rescheduleTask}/>}
@@ -1164,6 +1181,25 @@ export default function App({ store, user, signOut }) {
                       <div className="text-3xl font-black w-12 text-center">{settings.dailyGoal}</div>
                       <button aria-label="Increase daily goal" onClick={()=>setSettings(p=>({...p,dailyGoal:p.dailyGoal+1}))} className={`w-10 h-10 rounded-full border flex items-center justify-center ${t.button}`}>+</button>
                     </div>
+                    <details className="mt-3 text-sm">
+                      <summary className={`cursor-pointer ${t.subtle}`}>Weekday goals and rest days</summary>
+                      <p className="text-xs my-2">Leave blank for the default. Set 0 for a rest day that keeps your streak.</p>
+                      {[1,2,3,4,5,6,0].map(day=><label key={day} className="flex justify-between items-center py-1">
+                        {["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][day]}
+                        <input type="number" min="0" max="100" className={`w-20 rounded-lg p-2 ${t.input}`}
+                          placeholder={String(settings.dailyGoal)} value={settings.weekdayGoals?.[day] ?? ""}
+                          onChange={e=>{
+                            const value=e.target.value;
+                            if (!e.target.validity.valid) return;
+                            setSettings(prev=>{
+                              const weekdayGoals={...prev.weekdayGoals};
+                              if (value==="") delete weekdayGoals[day];
+                              else weekdayGoals[day]=Number(value);
+                              return {...prev,weekdayGoals};
+                            });
+                          }}/>
+                      </label>)}
+                    </details>
                   </div>
                   <div>
                     <label className={`text-xs font-bold uppercase tracking-widest mb-2 flex items-center gap-2 ${t.subtle}`}><Sliders className="w-4 h-4"/> Ambient Volume</label>

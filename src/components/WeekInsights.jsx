@@ -1,7 +1,7 @@
 import { weekInsights } from "../lib/productivity";
 
-export function WeekInsights({ counts, week, goal, theme, selectDay }) {
-  const stats = weekInsights(counts, week, goal);
+export function WeekInsights({ counts, week, goal, goals, theme, selectDay }) {
+  const stats = weekInsights(counts, week, goal, goals);
   return (
     <details className="mt-3 text-xs">
       <summary className={`font-semibold cursor-pointer ${theme.subtle}`}>Weekly breakdown</summary>
@@ -24,7 +24,7 @@ export function WeekInsights({ counts, week, goal, theme, selectDay }) {
         ))}
       </div>
       <p className="mt-3">Previous week · {stats.previousTotal ? `${stats.previousDone} of ${stats.previousTotal} done` : "No missions scheduled"}</p>
-      <p className={`mt-1 ${theme.subtle}`}>By scheduled date. Cleared missions are excluded. Daily goal · {goal}</p>
+      <p className={`mt-1 ${theme.subtle}`}>By scheduled date. Cleared missions are excluded. Default goal · {goal}. Rest days excluded from goal days.</p>
     </details>
   );
 }

@@ -21,6 +21,13 @@ A personal planner for desktop browsers. Turn a list of tasks into a daily plan,
 
 Shortcuts pause while you type or use a dialog.
 
+## Study tools
+
+- **Stopwatch** in Focus Mode counts up until you choose **Stop and save**. Paused time is excluded. Select a mission first to credit its tags.
+- **Duration** beside Suggest times adds an estimate such as `30min` to the mission tags. It syncs with the task, independently of its due time. Selecting the mission in Pomodoro mode fills in the focus length. Edit or remove the duration tag to change it.
+- **Reuse tag** lists tags from your non-trashed missions across dates. **Analytics → Activity by tag** shows completed missions and focus time for the selected period, including scheduled tags with no activity. Each tag receives the full amount. Changing or removing tags changes how the current missions are grouped.
+- **Settings → Weekday goals and rest days** lets you override the default target for each weekday in this browser. Blank uses the default. Zero preserves the streak without adding a day. The schedule applies to past weeks too.
+
 ## What you can do
 
 - **Use Smart entry.** In the new mission field, turn on **Smart entry** and type `Study DSA tomorrow at 6pm #Study !high`. Choose **Apply fields**, review the details, then choose **Add task**.
