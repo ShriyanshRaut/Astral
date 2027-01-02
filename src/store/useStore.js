@@ -16,6 +16,7 @@ function preferences(saved) {
   return {
     theme: themeOrder.includes(saved?.theme) ? saved.theme : themeOrder[0],
     settings: {
+      lastPriority: ["critical","high","medium","low"].includes(s?.lastPriority) ? s.lastPriority : "medium",
       weekdayGoals: Object.fromEntries(Object.entries(s?.weekdayGoals ?? {}).filter(([key,n])=>
         /^[0-6]$/.test(key) && Number.isInteger(n) && n>=0 && n<=100)),
       dailyGoal: Number.isSafeInteger(s?.dailyGoal) && s.dailyGoal > 0 ? s.dailyGoal : defaults.dailyGoal,
@@ -89,6 +90,39 @@ export function createAccountStore(client, owner, storage) {
     // A read can reach Postgres before a timed-out write finishes committing.
     let retryInsert = null;
 
+    // One marker per mission and source day. Separate keys avoid lost updates across tabs.
+    const prefix = "astral-moved-v1:" + owner + ":";
+    function readMoves() {
+      const moves = new Set();
+      try {
+        const local = browserStorage();
+        for (let i=0; i<local?.length; i++) {
+          const key = local.key(i);
+          if (key?.startsWith(prefix)) moves.add(key.slice(prefix.length));
+        }
+      } catch { /* Keep session history when storage is restricted. */ }
+      return moves;
+    }
+
+    // Compare confirmed snapshots so a refresh after an interrupted save
+    // or a move in another open browser can record the same transition.
+    function movementHistory(previous,tasks) {
+      const moves = new Set([...get().moves,...readMoves()]);
+      const before = new Map(previous.map(t=>[t.id,t]));
+      let analyticsError = get().analyticsError;
+      for (const updated of tasks) {
+        const task = before.get(updated.id);
+        if (!task?.date || task.completed || task.trashedAt || updated.trashedAt ||
+            !updated.date || updated.date<=task.date) continue;
+        const marker = task.date + ":" + task.id;
+        if (moves.has(marker)) continue;
+        moves.add(marker);
+        try { browserStorage().setItem(prefix+marker,"1"); }
+        catch { analyticsError=true; }
+      }
+      return {moves,analyticsError};
+    }
+
     // Serialize reads and writes. Keep the last confirmed snapshot until the server acknowledges.
     async function run(operation, { load = false, pendingId = null, source = null } = {}) {
       const state = get();
@@ -98,7 +132,7 @@ export function createAccountStore(client, owner, storage) {
       try {
         const tasks = await operation(state.tasks, signal);
         if (lifetime.signal.aborted) return false;
-        set({ tasks, loaded: true,
+        set({ tasks, loaded: true, ...movementHistory(state.tasks,tasks),
           writeRevision: state.writeRevision + (!load && tasks !== state.tasks ? 1 : 0),
           busy: false, refreshing: false, syncStatus: "synced", pendingSource: null, pendingId: null });
         return true;
@@ -160,14 +194,14 @@ export function createAccountStore(client, owner, storage) {
     }
 
     return {
-      ...preferences(), tasks: [], writeRevision: 0, liveStatus: null, sessionExpired: false, busy: false, refreshing: false, loaded: false, syncStatus: "loading",
+      ...preferences(), moves:new Set(), tasks: [], writeRevision: 0, liveStatus: null, sessionExpired: false, busy: false, refreshing: false, loaded: false, syncStatus: "loading",
       analyticsError: false, error: null, pendingSource: null, pendingId: null,
       setSettings: update => set(s => ({ settings: update(s.settings) })),
       setTheme: theme => set({ theme }),
       dispose() {
         lifetime.abort();
         retryInsert = null;
-        set({ tasks: [], sessionExpired: false, loaded: false, busy: false, refreshing: false, syncStatus: "local", error: null, pendingSource: null, pendingId: null });
+        set({ tasks: [], moves:new Set(), sessionExpired: false, loaded: false, busy: false, refreshing: false, syncStatus: "local", error: null, pendingSource: null, pendingId: null });
       },
       fetchCloudTasks: () => run(async (_, signal) => {
         const tasks = await loadTasks(client, owner, signal);
@@ -218,9 +252,11 @@ export function createAccountStore(client, owner, storage) {
         return run(async (tasks,signal)=>{
           const task=tasks.find(t=>t.id===original.id);
           if (!task || task.trashedAt || task.updatedAt!==original.updatedAt || original.completed!==task.completed) throw new TaskConflict();
+          if (!task.completed && task.date && fields.date>task.date) fields.priority="critical";
           const query=client.from("tasks").update(fields).eq("user_id",owner).eq("id",task.id);
           const updated=fromRow(checked(await matchSnapshot(query,task).select(COLUMNS).abortSignal(signal).single()),owner);
-          if (updated.id!==task.id || updated.completed!==task.completed || updated.text!==fields.text) throw new TaskConflict();
+          if (updated.id!==task.id || updated.completed!==task.completed || updated.text!==fields.text || updated.date!==fields.date) throw new TaskConflict();
+          if (fields.priority==="critical" && updated.priority!=="critical") throw new TaskConflict();
           return tasks.map(t=>t.id===task.id?updated:t);
         });
       },
@@ -247,13 +283,16 @@ export function createAccountStore(client, owner, storage) {
           if (!task || task.trashedAt || task.completed || task.updatedAt !== original.updatedAt ||
               task.date !== original.date || task.dueTime !== original.dueTime) throw new TaskConflict();
           if (date === task.date && dueTime === task.dueTime) return tasks;
-          const query = client.from("tasks").update({ date, due_time: dueTime || null, ...(task.extended && task.date!==date ? {repeat_anchor:null} : {}) })
+          const query = client.from("tasks").update({ date, due_time: dueTime || null,
+            ...(task.date && date>task.date ? {priority:"critical"} : {}),
+            ...(task.extended && task.date!==date ? {repeat_anchor:null} : {}) })
             .eq("id", task.id).eq("user_id", owner).eq("date", task.date);
           const row = checked(await matchSnapshot(query, task).select(COLUMNS).abortSignal(signal).single());
           const updated = fromRow(row, owner);
           if (updated.id !== task.id || updated.date !== date || updated.dueTime !== dueTime) {
             throw new Error("Unexpected schedule");
           }
+          if (task.date && date>task.date && updated.priority!=="critical") throw new TaskConflict();
           return tasks.map(t => t.id === task.id ? updated : t);
         });
       },

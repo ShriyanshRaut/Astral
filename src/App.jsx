@@ -35,7 +35,7 @@ import { suggestMission } from "./lib/smartEntry";
 import { dueCounts, suggestTimes } from "./lib/schedule";
 import { UserProfile } from "./components/UserProfile";
 
-import { durationMinutes, goalFor, countByDay, getLocalIsoDate, shiftDay, streakDays, weekSummary } from "./lib/productivity";
+import { dayProgress, durationMinutes, goalFor, countByDay, getLocalIsoDate, shiftDay, streakDays, weekSummary } from "./lib/productivity";
 
 const AUDIO_TRACKS = [
   { name: "Lo-Fi Study",   url: "https://cdn.pixabay.com/audio/2022/05/27/audio_1808fbf07a.mp3" },
@@ -430,7 +430,7 @@ function WallpaperModal({ isOpen, onClose, onApply, onClear, hasCustom, sync, t 
 
 export default function App({ store, user, signOut }) {
   const {
-    tasks: allTasks, importMissions, editTask, moveToTrash, restoreTasks, loaded, analyticsError, settings, setSettings, theme, setTheme, syncStatus, liveStatus, busy, refreshing, error, pendingId: storePending,
+    tasks: allTasks, moves, importMissions, editTask, moveToTrash, restoreTasks, loaded, analyticsError, settings, setSettings, theme, setTheme, syncStatus, liveStatus, busy, refreshing, error, pendingId: storePending,
     addTask: saveTask, rescheduleTask, toggleTask, deleteTask, clearCompleted, fetchCloudTasks,
   } = useStore(store);
   const tasks = useMemo(()=>allTasks.filter(t=>!t.trashedAt),[allTasks]);
@@ -462,7 +462,8 @@ export default function App({ store, user, signOut }) {
   const locked = busy || !!error || !online;
 
   const [input, setInput]     = useState("");
-  const [priority, setPriority] = useState("medium");
+  const priority = settings.lastPriority;
+  const setPriority = value => setSettings(prev=>({...prev,lastPriority:value}));
   const [tagInput, setTagInput] = useState("");
   const [dueTime, setDueTime]   = useState("");
   const [query, setQuery]       = useState("");
@@ -579,18 +580,18 @@ export default function App({ store, user, signOut }) {
   });
   const completedIds = visibleTasks.filter(task => task.completed).map(task => task.id);
 
-  const counts = useMemo(() => countByDay(tasks), [tasks]);
+  const counts = useMemo(() => countByDay(tasks,moves), [tasks,moves]);
   const week = useMemo(() => weekSummary(counts, selectedDate), [counts, selectedDate]);
   const currentStreak = useMemo(() => streakDays(counts, today, settings.forgivingStreak, settings.weekdayGoals),
     [counts, today, settings.forgivingStreak, settings.weekdayGoals]);
   const completedOnDate = counts.get(selectedDate)?.done ?? 0;
-  const progress = dailyTasks.length ? Math.round(completedOnDate / dailyTasks.length * 100) : 0;
+  const {percent:progress} = dayProgress(counts.get(selectedDate));
   const target = goalFor(selectedDate,settings.dailyGoal,settings.weekdayGoals);
   const goalPct = target ? Math.min(100, completedOnDate / target * 100) : 0;
 
   const resetDraft = useCallback(() => {
     setEntryMode(mode => mode === "review" ? "preview" : mode);
-    setInput(""); setTagInput(""); setDueTime(""); setPriority("medium"); setShowTimes(false);
+    setInput(""); setTagInput(""); setDueTime(""); setShowTimes(false);
   }, []);
 
   const timeChoices = useMemo(() => showTimes && !previewing
@@ -810,10 +811,10 @@ export default function App({ store, user, signOut }) {
                   </div>
                 </div>
                 <div className="calendar-days grid grid-cols-7 gap-2">
-                  {week.days.map(({iso, date: day, total: dayTasks, done})=>{
+                  {week.days.map(({iso, date: day, total: dayTasks, done, moved=0})=>{
                     const isActive=iso===selectedDate;
                     return (
-                      <MagneticButton key={iso} aria-pressed={isActive} aria-current={iso===today?"date":undefined} title={`${iso} · ${done} of ${dayTasks} completed`} onClick={()=>selectDay(iso)} strength={0.2}
+                      <MagneticButton key={iso} aria-pressed={isActive} aria-current={iso===today?"date":undefined} title={`${iso} · ${done} of ${dayTasks+moved} completed${moved ? " · "+moved+" moved forward" : ""}`} onClick={()=>selectDay(iso)} strength={0.2}
                         className={`rounded-[1rem] border p-3 transition-all duration-300 ${isActive?t.activeCalendar:t.button}`}
                         style={isActive&&customTheme?{ background:"rgba(255,255,255,0.2)", borderColor:"rgba(255,255,255,0.5)", boxShadow:`0 0 20px ${t.glowColor}` }:undefined}>
                         <div className="text-[10px] uppercase tracking-[0.2em] opacity-60">{day.toLocaleDateString("en-US",{weekday:"short"})}</div>

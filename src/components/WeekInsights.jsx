@@ -1,4 +1,4 @@
-import { weekInsights } from "../lib/productivity";
+import { dayProgress, weekInsights } from "../lib/productivity";
 
 export function WeekInsights({ counts, week, goal, goals, theme, selectDay }) {
   const stats = weekInsights(counts, week, goal, goals);
@@ -12,19 +12,21 @@ export function WeekInsights({ counts, week, goal, goals, theme, selectDay }) {
           </div>)}
       </div>
       <div className="mt-3 space-y-1">
-        {week.days.map(({iso,date,total,done}) => (
+        {week.days.map(({iso,date,total,done,moved}) => {
+          const {planned,percent} = dayProgress({total,done,moved});
+          return (
           <button key={iso} type="button" onClick={() => selectDay(iso)}
             className="flex w-full items-center gap-3 rounded-lg hover:bg-white/10 py-1.5 px-1">
             <span className="w-9 text-left">{date.toLocaleDateString("en-US",{weekday:"short"})}</span>
             <span className="h-2 flex-1 rounded-full bg-current/10 overflow-hidden">
-              <span className={`block h-full bg-gradient-to-r ${theme.progress}`} style={{width: total ? `${done/total*100}%` : "0%"}}/>
+              <span className={`block h-full bg-gradient-to-r ${theme.progress}`} style={{width: `${percent}%`}}/>
             </span>
-            <span className="w-16 text-right tabular-nums">{total ? `${done} / ${total}` : "—"}</span>
+            <span className="w-16 text-right tabular-nums">{planned ? `${done} / ${planned}` : "—"}</span>
           </button>
-        ))}
+        )})}
       </div>
       <p className="mt-3">Previous week · {stats.previousTotal ? `${stats.previousDone} of ${stats.previousTotal} done` : "No missions scheduled"}</p>
-      <p className={`mt-1 ${theme.subtle}`}>By scheduled date. Cleared missions are excluded. Default goal · {goal}. Rest days excluded from goal days.</p>
+      <p className={`mt-1 ${theme.subtle}`}>Daily bars include tasks moved forward. Weekly totals count each mission once. Cleared missions are excluded. Default goal · {goal}. Rest days excluded from goal days.</p>
     </details>
   );
 }

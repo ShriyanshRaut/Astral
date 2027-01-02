@@ -10,6 +10,7 @@ const task = { id: crypto.randomUUID(), user_id: owner, text: "Review", date: "2
 function fixture() {
   const calls = [], responses = [], values = new Map();
   const storage = {
+    get length(){return values.size}, key:i=>[...values.keys()][i],
     getItem: k => values.get(k) ?? null, setItem: (k,v) => values.set(k,v),
     removeItem: k => values.delete(k),
   };
@@ -269,14 +270,14 @@ test("rescheduling is scoped, conditional and does not rewrite other fields", as
   const { make, responses, calls } = fixture();
   const state = make();
   const date = "2026-12-25";
-  responses.push([task], { ...task, date, due_time: null, updated_at: "2026-12-24T02:00:00Z" });
+  responses.push([task], { ...task, date, priority:"critical", due_time: null, updated_at: "2026-12-24T02:00:00Z" });
   await state().fetchCloudTasks();
   const original = state().tasks[0];
   assert.equal(await state().rescheduleTask(original, date, "25:00"), false);
   assert.equal(await state().rescheduleTask(original, task.date, "09:00"), true);
   assert.equal(calls.length, 1);
   assert.equal(await state().rescheduleTask(original, date, ""), true);
-  assert.deepEqual(calls[1].body, { date, due_time: null });
+  assert.deepEqual(calls[1].body, { date, due_time: null, priority:"critical" });
   for (const key of ["user_id", "date", "id", "updated_at"]) assert.equal(calls[1].q.get(key), "eq." + task[key]);
   assert.equal(calls[1].q.get("completed"), "not.is.true");
   assert.equal(state().tasks[0].dueTime, "");
@@ -295,6 +296,7 @@ test("stale scheduling response leaves the last confirmed date in place", async 
   assert.match(state().error, /changed elsewhere/);
   assert.equal(state().tasks[0].date, task.date);
   assert.equal(state().writeRevision, 0);
+  assert.equal(state().moves.size,0);
 });
 
 test("reduced effects preference stays scoped to the signed-in account", () => {
@@ -365,4 +367,32 @@ test("mission import always assigns the current owner and ignores supplied IDs",
   assert.equal("id" in calls[1].body[0],false);
   assert.equal("updated_at" in calls[1].body[0],false);
   assert.equal(calls[2].method,"GET");
+});
+
+test("forward edits promote open missions, record one original slot and isolate history",async()=>{
+  const {make,responses,calls}=fixture();
+  const state=make();
+  const date="2026-12-25";
+  const moved={...task,date,priority:"critical"};
+  responses.push([task],moved,[moved],[]);
+  await state().fetchCloudTasks();
+  const original=state().tasks[0];
+  assert.ok(await state().editTask(original,{...original,date}));
+  assert.equal(calls[1].body.priority,"critical");
+  const reloaded=make();
+  await reloaded().fetchCloudTasks();
+  assert.deepEqual([...reloaded().moves],[task.date+":"+task.id]);
+  const other=make("other");
+  await other().fetchCloudTasks();
+  assert.equal(other().moves.size,0);
+});
+
+test("time-only changes preserve priority and daily history",async()=>{
+  const {make,responses,calls}=fixture();
+  const state=make();
+  responses.push([task],{...task,due_time:"11:00"});
+  await state().fetchCloudTasks();
+  assert.ok(await state().rescheduleTask(state().tasks[0],task.date,"11:00"));
+  assert.equal("priority" in calls[1].body,false);
+  assert.equal(state().moves.size,0);
 });

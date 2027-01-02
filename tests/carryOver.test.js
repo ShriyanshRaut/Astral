@@ -31,3 +31,22 @@ test("a conflicting move stops the batch and leaves unconfirmed IDs for review",
   assert.deepEqual(pending,["b","c"]);
   assert.equal(move.mock.callCount(),2);
 });
+
+import { countByDay, dayProgress, weekSummary } from "../src/lib/productivity.js";
+test("two completed out of four stays 50% after partial and full carry, return and completion",()=>{
+  const date="2026-12-29";
+  const rows=[1,2,3,4].map(id=>({id,date,completed:id<=2}));
+  const moved=new Set();
+  const progress=()=>dayProgress(countByDay(rows,moved).get(date)).percent;
+  assert.equal(progress(),50);
+  for(const row of rows.slice(2)){
+    moved.add(date+":"+row.id);
+    row.date="2026-12-30";
+    assert.equal(progress(),50);
+  }
+  assert.equal(weekSummary(countByDay(rows,moved),date).total,4);
+  rows[2].date=date;
+  assert.equal(progress(),50);
+  rows[3].completed=true;
+  assert.equal(progress(),50);
+});

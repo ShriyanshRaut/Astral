@@ -9,7 +9,7 @@ export function shiftDay(iso, days) {
   return getLocalIsoDate(date);
 }
 
-export function countByDay(tasks) {
+export function countByDay(tasks, moves = new Set()) {
   const counts = new Map();
   for (const task of tasks) {
     if (!task.date) continue;
@@ -18,7 +18,22 @@ export function countByDay(tasks) {
     if (task.completed) day.done++;
     counts.set(task.date, day);
   }
+  // Historical attempts count toward that day's percentage only. A returned
+  // mission already occupies its original slot, even if it moves again later.
+  const present = new Set(tasks.map(task=>task.date+":"+task.id));
+  for (const marker of moves) {
+    if (present.has(marker)) continue;
+    const date = marker.slice(0,10);
+    const day = counts.get(date) ?? {total:0,done:0};
+    day.moved = (day.moved ?? 0)+1;
+    counts.set(date,day);
+  }
   return counts;
+}
+
+export function dayProgress({total=0,done=0,moved=0}={}) {
+  const planned = total + moved;
+  return {planned,percent:planned ? Math.round(done/planned*100) : 0};
 }
 
 export function durationMinutes(tag) {
