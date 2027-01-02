@@ -47,7 +47,7 @@ export function changeFocus(state, action, now) {
       return {...state,active:{...a,started:now}};
     if (action.type === "finish") {
       const seconds = Math.floor(elapsed(a,now)/1000);
-      const session = {mission:a.mission,subject:a.subject,seconds,end:now,complete:true,stopwatch:true};
+      const session = {mission:a.mission,...(a.tags?{tags:a.tags}:{}),subject:a.subject,seconds,end:now,complete:true,stopwatch:true};
       return {...state,active:null,notice:seconds?"Session saved.":"",
         history:seconds?[session,...state.history]:state.history};
     }
@@ -55,7 +55,7 @@ export function changeFocus(state, action, now) {
   if (a && a.until !== null && now >= a.until) {
     if (a.phase === "break") return {...state, active:null, notice:"Break over. Ready for another round?"};
     const until = a.until + state.rest*60000;
-    const session = {mission:a.mission, subject:a.subject, end:a.until, seconds:state.work*60, complete:true};
+    const session = {mission:a.mission,...(a.tags?{tags:a.tags}:{}), subject:a.subject, end:a.until, seconds:state.work*60, complete:true};
     return {...state, history:[session,...state.history],
       active:until > now ? {...a,phase:"break",until,left:state.rest*60000} : null,
       notice:until > now ? "Focus complete. Take a break." : "Focus and break complete."};
@@ -65,9 +65,9 @@ export function changeFocus(state, action, now) {
       const {work,rest,mission,subject} = action;
       if (a || !valid(work,180) || !valid(rest,60) || !subject.trim()) return state;
       if (action.stopwatch) return {...state,notice:"",active:{
-        mission,subject:subject.trim(),phase:"work",stopwatch:true,started:now,left:0,until:null}};
+        mission,tags:action.tags,subject:subject.trim(),phase:"work",stopwatch:true,started:now,left:0,until:null}};
       const left = work*60000;
-      return {...state,work,rest,notice:"",active:{mission,subject:subject.trim(),phase:"work",left,until:now+left}};
+      return {...state,work,rest,notice:"",active:{mission,tags:action.tags,subject:subject.trim(),phase:"work",left,until:now+left}};
     }
     case "pause":
       return a?.until ? {...state,active:{...a,left:remaining(a,now),until:null}} : state;
@@ -77,11 +77,11 @@ export function changeFocus(state, action, now) {
       if (!a) return state;
       const seconds = Math.floor((state.work*60000-remaining(a,now))/1000);
       if (a.phase === "break" || seconds < 1) return {...state,active:null,notice:""};
-      const session = {mission:a.mission,subject:a.subject,end:now,seconds,complete:false};
+      const session = {mission:a.mission,...(a.tags?{tags:a.tags}:{}),subject:a.subject,end:now,seconds,complete:false};
       return {...state,active:null,history:[session,...state.history],notice:"Session saved."};
     }
     case "dismiss": return {...state,notice:""};
-    case "clear": return {...state,history:[],notice:""};
+    case "clear": return {...state,history:[],cloudCleared:action.cloud?now:state.cloudCleared,notice:""};
     default: return state;
   }
 }

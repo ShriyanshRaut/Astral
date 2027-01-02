@@ -14,6 +14,8 @@ import { missionPage, pageSize, shortcutAction } from "./lib/desktop";
 import { useStore } from "zustand";
 import { themeOrder } from "./store/useStore.js";
 import { useWallpaper } from "./lib/useWallpaper";
+import { useWorkspace } from "./lib/useWorkspace";
+import { mergeHistory } from "./lib/workspace";
 import { supabase } from "./lib/supabase";
 import { watchMissionRefresh } from "./lib/missionRefresh";
 import { SyncIndicator } from "./components/SyncIndicator";
@@ -430,10 +432,21 @@ function WallpaperModal({ isOpen, onClose, onApply, onClear, hasCustom, sync, t 
 
 export default function App({ store, user, signOut }) {
   const {
-    tasks: allTasks, moves, importMissions, editTask, moveToTrash, restoreTasks, loaded, analyticsError, settings, setSettings, theme, setTheme, syncStatus, liveStatus, busy, refreshing, error, pendingId: storePending,
+    tasks: allTasks, moves, importMissions, editTask, moveToTrash, restoreTasks, loaded, analyticsError, settings:localSettings, setSettings:saveSettings, theme, setTheme, syncStatus, liveStatus, busy, refreshing, error, pendingId: storePending,
     addTask: saveTask, rescheduleTask, toggleTask, deleteTask, clearCompleted, fetchCloudTasks,
   } = useStore(store);
   const tasks = useMemo(()=>allTasks.filter(t=>!t.trashedAt),[allTasks]);
+  const cloud = useWorkspace(supabase,user.id,allTasks);
+  const settings = useMemo(()=>({...localSettings,...cloud.values.preferences}),[localSettings,cloud.values.preferences]);
+  function setSettings(change) {
+    const next=change({...store.getState().settings,...cloud.values.preferences});
+    saveSettings(()=>next);
+    if (next.dailyGoal!==settings.dailyGoal || next.weekdayGoals!==settings.weekdayGoals ||
+        next.forgivingStreak!==settings.forgivingStreak) {
+      const {dailyGoal,weekdayGoals,forgivingStreak}=next;
+      cloud.save?.("preferences",{dailyGoal,weekdayGoals,forgivingStreak});
+    }
+  }
   const trash = useMemo(()=>allTasks.filter(t=>t.trashedAt),[allTasks]);
   const [editor,setEditor] = useState(null);
   const [showTrash,setShowTrash] = useState(false);
@@ -444,7 +457,25 @@ export default function App({ store, user, signOut }) {
   const reduced = systemReduced || settings.reducedEffects;
   const titleField = useRef(null);
   const searchField = useRef(null);
-  const focus = useFocus(user.id);
+  const timer = useFocus(user.id);
+  const localHistory=timer.state.history;
+  const cleared=timer.state.cloudCleared ?? 0;
+  const remoteHistory=cloud.values.focus;
+  const merged=useMemo(()=>mergeHistory({history:localHistory,cleared},remoteHistory ?? {history:[]}),
+    [localHistory,cleared,remoteHistory]);
+  const focus = {...timer,state:{...timer.state,history:merged.history},
+    dispatch:action=>timer.dispatch(action.type==="clear"?{...action,cloud:cloud.enabled}:action)};
+  const writeCloud=cloud.save;
+  const cloudReady=cloud.status==="Synced";
+  const {dailyGoal,weekdayGoals,forgivingStreak}=localSettings;
+  useEffect(()=>{
+    if (!cloudReady || !writeCloud) return;
+    if (!cloud.values.preferences) writeCloud("preferences",{dailyGoal,weekdayGoals,forgivingStreak});
+    if (merged.cleared!==(remoteHistory?.cleared ?? 0) ||
+        merged.history.length!==(remoteHistory?.history.length ?? 0) ||
+        merged.history.some((s,i)=>s.end!==remoteHistory?.history[i]?.end))
+      writeCloud("focus",merged);
+  },[cloudReady,writeCloud,merged,remoteHistory,cloud.values.preferences,dailyGoal,weekdayGoals,forgivingStreak]);
   const {theme:customTheme, setLocalTheme, error:wallpaperError, setError:setWallpaperError, sync:wallpaperSync}
     = useWallpaper(supabase,user.id,makeAccountTheme);
   const [outgoingTheme, setOutgoingTheme] = useState(theme);
@@ -554,12 +585,17 @@ export default function App({ store, user, signOut }) {
   };
 
   const dailyTasks = useMemo(() => tasks.filter(t => t.date === selectedDate), [tasks, selectedDate]);
-  const savedTags = useMemo(()=>distinctTags(tasks.flatMap(t=>t.tags)).filter(tag=>!durationMinutes(tag)),[tasks]);
+  const remoteTags=cloud.values.tags;
+  const savedTags = useMemo(()=>distinctTags([...(remoteTags??[]),...tasks.flatMap(t=>t.tags)])
+    .filter(tag=>!durationMinutes(tag)),[tasks,remoteTags]);
+  useEffect(()=>{
+    if (cloudReady && savedTags.length>(remoteTags?.length??0)) writeCloud?.("tags",savedTags);
+  },[cloudReady,savedTags,remoteTags,writeCloud]);
   const enteredTags = distinctTags(tagInput.split(","));
   const estimate = enteredTags.find(tag=>durationMinutes(tag));
   const uniqueTags = useMemo(() => distinctTags(dailyTasks.flatMap(t => t.tags)), [dailyTasks]);
   const tag = uniqueTags.find(label => label.toLowerCase() === activeTag?.toLowerCase()) ?? null;
-  const order = useMissionOrder(user.id, selectedDate, dailyTasks);
+  const order = useMissionOrder(user.id, selectedDate, dailyTasks,cloud);
   const filteredTasks = useMemo(() => order.day.filter(task => {
     const matches = value => value.toLowerCase().includes(query.toLowerCase());
     return (matches(task.text) || matches(task.notes) || task.checklist.some(item=>matches(item.text)) || task.tags.some(matches)) &&
@@ -580,7 +616,7 @@ export default function App({ store, user, signOut }) {
   });
   const completedIds = visibleTasks.filter(task => task.completed).map(task => task.id);
 
-  const counts = useMemo(() => countByDay(tasks,moves), [tasks,moves]);
+  const counts = useMemo(() => countByDay(tasks,new Set([...moves,...cloud.moved])), [tasks,moves,cloud.moved]);
   const week = useMemo(() => weekSummary(counts, selectedDate), [counts, selectedDate]);
   const currentStreak = useMemo(() => streakDays(counts, today, settings.forgivingStreak, settings.weekdayGoals),
     [counts, today, settings.forgivingStreak, settings.weekdayGoals]);
@@ -787,7 +823,7 @@ export default function App({ store, user, signOut }) {
                   </MagneticButton>
 
                   <div className="mx-2 h-8 w-px bg-white/10 shrink-0"/>
-                  {loaded && <Analytics owner={user.id} tasks={tasks} history={focus.state.history} today={today} theme={t} analyticsError={analyticsError}/>}
+                  {loaded && <Analytics activity={cloud.activity} owner={user.id} tasks={tasks} history={focus.state.history} today={today} theme={t} analyticsError={analyticsError}/>}
                   <button title="Quick guide (?)" aria-label="Quick guide" aria-keyshortcuts="?" className={`rounded-full p-2 ${t.button}`} onClick={()=>setGuide(true)}><CircleHelp size={16}/></button>
                   <MagneticButton title="Settings" onClick={()=>setIsSettingsOpen(true)} className={`rounded-full p-2 ${t.button}`}>
                     <Settings className="h-4 w-4"/>
@@ -1156,6 +1192,16 @@ export default function App({ store, user, signOut }) {
                 <h2 className="text-2xl font-black mb-8 flex items-center gap-3"><Settings className="w-6 h-6 text-cyan-400"/> Settings</h2>
                 <div className="space-y-6">
                   <UserProfile user={user} signOut={signOut} buttonClass={t.button} />
+                  <section className={`rounded-xl border p-4 text-sm ${t.input}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <strong>Workspace sync</strong>
+                      <button role="switch" aria-label="Workspace sync" aria-checked={cloud.enabled}
+                        className={`rounded-full px-3 py-1 ${t.button}`} onClick={cloud.toggle}>{cloud.enabled?"On":"Off"}</button>
+                    </div>
+                    <p className={`mt-2 text-xs ${t.subtle}`}>Share goals, mission order, tags, and finished focus sessions including subjects with your account. Existing cloud goals take precedence. Active timers stay here.</p>
+                    {cloud.enabled && <p role="status" className="mt-2 text-xs">{cloud.status==="Off"?"Connecting…":cloud.status}
+                      <button className="ml-2 underline" onClick={cloud.retry}>Refresh</button></p>}
+                  </section>
                   <div className={`p-4 rounded-xl border flex items-center gap-3 justify-between ${t.input}`}>
                     <div>
                       <div className="font-bold">Reduce effects</div>

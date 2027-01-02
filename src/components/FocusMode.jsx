@@ -120,7 +120,7 @@ function FocusScreen({focus,tasks,theme,close}) {
   function start(e) {
     e.preventDefault();
     prepareBell(window);
-    dispatch({type:"start",stopwatch,work:stopwatch?state.work:Number(work),rest:stopwatch?state.rest:Number(rest),mission:selected?.id || null,
+    dispatch({type:"start",tags:selected?.tags,stopwatch,work:stopwatch?state.work:Number(work),rest:stopwatch?state.rest:Number(rest),mission:selected?.id || null,
       subject:subject.trim() || selected?.text || "General focus"});
   }
   return <dialog ref={modal} aria-label="Focus Mode" onCancel={event=>{
@@ -143,7 +143,7 @@ function FocusScreen({focus,tasks,theme,close}) {
       <AllHistory history={history} theme={theme}/>
       {error && <p role="alert">Couldn’t update history. Check browser storage and retry.</p>}
       {history.length>0 && <button type="button" className="mt-5 rounded-full border border-red-300/30 px-4 py-2 text-red-200 hover:bg-red-400/10" onClick={()=>{
-        if (window.confirm("Clear all focus history for this account in this browser?")) dispatch({type:"clear"});
+        if (window.confirm("Clear focus history here and on devices using workspace sync?")) dispatch({type:"clear"});
       }}>Clear focus history</button>}
     </section> : <div className="focus-center">
       <p className={`text-xs tracking-wide ${theme.subtle}`}>Today · {durationLabel(stats.seconds)} focused · {stats.sessions.length} sessions</p>
@@ -182,7 +182,7 @@ function FocusScreen({focus,tasks,theme,close}) {
           <label>Break (min)<input required type="number" min="1" max="60" value={rest} onChange={e=>setRest(e.target.value)}/></label></>}
         </div>
         <button type="submit" className={primary+" mx-auto"}><Play size={17}/>{stopwatch?"Start stopwatch":"Start focus"}</button>
-        <p className={`text-xs ${theme.subtle}`}>Keep Astral open for alerts. Sound and desktop banners follow reminder settings. Your subject history stays in this browser.</p>
+        <p className={`text-xs ${theme.subtle}`}>Keep Astral open for alerts. Sound and desktop banners follow reminder settings. History stays local unless you enable workspace sync.</p>
         <button type="button" className={button+" mx-auto text-sm"} onClick={()=>setShowHistory(true)}>
           <History size={16}/>Check history
         </button>

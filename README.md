@@ -25,14 +25,14 @@ Shortcuts pause while you type or use a dialog.
 
 - **Stopwatch** in Focus Mode counts up until you choose **Stop and save**. Paused time is excluded. Select a mission first to credit its tags.
 - **Duration** beside Suggest times adds an estimate such as `30min` to the mission tags. It syncs with the task, independently of its due time. Selecting the mission in Pomodoro mode fills in the focus length. Edit or remove the duration tag to change it.
-- **Reuse tag** lists tags from your non-trashed missions across dates. **Analytics → Activity by tag** shows completed missions and focus time for the selected period, including scheduled tags with no activity. Each tag receives the full amount. Changing or removing tags changes how the current missions are grouped.
+- **Reuse tag** lists tags from your non-trashed missions across dates. **Analytics → Activity by tag** shows completed missions and focus time for the selected period, including scheduled tags with no activity. Each tag receives the full amount. New focus sessions capture the tags when you start. This browser captures completion tags when you finish, and the activity migration records them for other devices. Older records without snapshots use current tags.
 - **Settings → Weekday goals and rest days** lets you override the default target for each weekday in this browser. Blank uses the default. Zero preserves the streak without adding a day. The schedule applies to past weeks too.
 
 ## What you can do
 
 - **Use Smart entry.** In the new mission field, turn on **Smart entry** and type `Study DSA tomorrow at 6pm #Study !high`. Choose **Apply fields**, review the details, then choose **Add task**.
-- **Organize missions.** The priority picker remembers your last selection for this account in this browser. Add notes, checklists, tags, priorities and due times. Search titles, notes, checklist steps and tags. Filter by status or sort by priority, due time or creation date. Drag the six-dot handle above or below another mission, or focus it and press ↑ or ↓. This selects **Manual order**. Each day’s order stays in this browser for your account.
-- **Bring tasks forward.** If earlier tasks are still open, today’s Missions panel offers **Move to today**, **Pick some** or **Leave them**. Nothing moves automatically. Moving an open mission to a later day keeps its due time and sets it to Critical. The original day’s completion percentage includes moved missions. History is local to the browser and account that observed the move. Weekly totals count each mission once. Only the latest occurrence of a recurring series is eligible. Leaving tasks dismisses the prompt for today on this browser.
+- **Organize missions.** The priority picker remembers your last selection for this account in this browser. Add notes, checklists, tags, priorities and due times. Search titles, notes, checklist steps and tags. Filter by status or sort by priority, due time or creation date. Drag the six-dot handle above or below another mission, or focus it and press ↑ or ↓. This selects **Manual order**. Enable Workspace sync to share each day’s order.
+- **Bring tasks forward.** If earlier tasks are still open, today’s Missions panel offers **Move to today**, **Pick some** or **Leave them**. Nothing moves automatically. Moving an open mission to a later day keeps its due time and sets it to Critical. The original day’s completion percentage includes moved missions. Workspace sync includes moves recorded after the activity migration. Earlier moves stay in browsers that observed them. Weekly totals count each mission once. Only the latest occurrence of a recurring series is eligible. Leaving tasks dismisses the prompt for today on this browser.
 - **Schedule recurring work.** Choose daily, weekdays, weekly or monthly repeats. Completing a recurring mission creates its next occurrence with a fresh checklist. Reopening the original keeps the next occurrence in place.
 - **Review your day.** Use **Active** or **Done** to filter the mission list. For a recap of the whole day, open **Ask Astral** and type “What’s left?”
 - **Get reminders.** Enable **Settings → Due reminders** and allow browser notifications. Sound is optional. Keep Astral open and synced for reminders. Closing the tab, sleep or browser throttling can prevent delivery.
@@ -46,8 +46,18 @@ Shortcuts pause while you type or use a dialog.
 | --- | --- |
 | Missions, notes, checklists, repeat settings and Trash | Supabase PostgreSQL, scoped to the signed-in account with row-level security |
 | Custom wallpaper | Local by default. One compressed image per account in Supabase when you opt in |
-| Preferences, reminder settings, focus sessions and completion history | The current browser profile and site, scoped to the account |
+| Reminder settings, display preferences and running timers | This browser, scoped to the account |
+| Daily goals, weekday targets, forgiving streaks, sort order, reusable tags and finished sessions | Local by default. Optional Workspace sync shares these across signed-in devices |
+| Task moves and completions | Browser history plus server events recorded after the workspace migration |
 | Ask Astral conversation | In memory until you close the chat, change days or switch accounts |
+
+### Workspace sync (staging)
+
+Enable **Settings → Workspace sync** separately in each browser. Existing account goals and orders take precedence when connecting. Local focus history including subject names and tags merges with the account. Clearing synced focus history also clears older sessions on other connected devices when they refresh. The running timer remains on the original device. Revisit Astral or click **Refresh** in Settings to pull changes. A conflicting edit to a goal or order requires reviewing and retrying against the latest version.
+
+With the migration installed, the database records new task moves and completions, including tag snapshots, even when the workspace switch is off. The switch controls browser uploads and retrieval. Disabling it leaves saved cloud records in place. Old completion dates cannot be reconstructed from task modification times.
+
+For a fresh staging database with mission tools installed, apply [the workspace migration](supabase/migrations/20270102000100_workspace.sql) once. For existing installations use the [read-only check](supabase/checks/workspace.sql) separately. Check all three results, then test two profiles and a separate account before production rollout.
 
 Open **Custom → Sync this wallpaper** in the browser that has your image. Other browsers signed in to that account load it when you open or return to Astral. If a browser has a local override, choose **Use account wallpaper** there. Removing the synced copy leaves local copies intact.
 

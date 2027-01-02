@@ -313,3 +313,25 @@ test("wallpaper replay refuses unrelated tables", async t => {
     /Unexpected account_wallpapers/);
   await db.exec("rollback");
 });
+
+test("workspace and server activity stay owner-only, preserve moves and completion tags",async t=>{
+  const db=await database(t);
+  await db.exec(migrate);
+  await db.exec(sql("migrations/20261227000100_mission_tools.sql"));
+  await db.exec(sql("migrations/20270102000100_workspace.sql"));
+  assert.deepEqual((await db.query(sql("checks/workspace.sql"))).rows[0],{tables_protected:true,policies_present:true,trigger_ready:true});
+  await db.exec(`set role authenticated; set fixture.uid='${A}';
+    insert into public.astral_workspace(slot,payload) values ('sort','"manual"');
+    update public.tasks set date='2026-12-25';
+    update public.tasks set completed=true;
+    update public.tasks set tags=array['Later'];`);
+  const rows=async()=> (await db.query("select source_day,tags from public.astral_activity order by source_day")).rows;
+  assert.deepEqual(await rows(),[{source_day:"",tags:["Study"]},{source_day:"2026-12-24",tags:["Study"]}]);
+  await assert.rejects(db.exec("delete from public.astral_activity"));
+  await db.exec(`set fixture.uid='${B}'`);
+  assert.deepEqual(await rows(),[]);
+  assert.equal((await db.query("select * from public.astral_workspace")).rows.length,0);
+  await assert.rejects(db.exec(`insert into public.astral_workspace(user_id,slot,payload) values ('${A}','focus','[]')`));
+  await db.exec(`set fixture.uid='${A}';update public.tasks set completed=false`);
+  assert.equal((await rows()).length,1);
+});

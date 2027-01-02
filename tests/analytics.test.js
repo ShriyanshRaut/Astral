@@ -53,3 +53,16 @@ test("reports rank days and subjects and roll up local dates without double coun
   assert.equal(year[1].seconds,1600);
   assert.equal(year[2].future,true);
 });
+
+test("completion tags stay fixed after edits and disappear on reopening",()=>{
+  const m=new Map();
+  const storage={get length(){return m.size;},key:i=>[...m.keys()][i],
+    getItem:k=>m.get(k),setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)};
+  const row={id:"t",completed:true,tags:["Study"]};
+  recordCompletion(storage,"A",row,1000);
+  row.tags[0]="Work";
+  assert.deepEqual(readCompletions(storage,"A"),[{id:"t",end:1000,tags:["Study"]}]);
+  assert.deepEqual(readCompletions(storage,"B"),[]);
+  recordCompletion(storage,"A",{...row,completed:false});
+  assert.equal(m.size,0);
+});

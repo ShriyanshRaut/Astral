@@ -6,9 +6,15 @@ export const completionPrefix = owner => "astral-done-v1:" + owner + ":";
 // Only a confirmed completion transition can make updated_at a completion time.
 export function recordCompletion(storage, owner, task, now = Date.now()) {
   const key = completionPrefix(owner) + task.id;
-  if (!task.completed) return storage.removeItem(key);
+  const tagKey = "astral-tags-v1:"+owner+":"+task.id;
+  if (!task.completed) {
+    storage.removeItem(key);
+    return storage.removeItem(tagKey);
+  }
   const stamp = Date.parse(task.updatedAt);
-  storage.setItem(key, String(Number.isFinite(stamp) ? stamp : now));
+  const end=Number.isFinite(stamp) ? stamp : now;
+  storage.setItem(key,String(end));
+  if (Array.isArray(task.tags)) storage.setItem(tagKey,JSON.stringify({end,tags:task.tags}));
 }
 
 export function readCompletions(storage, owner) {
@@ -18,7 +24,15 @@ export function readCompletions(storage, owner) {
     const key = storage.key(i);
     if (!key?.startsWith(prefix)) continue;
     const end = Number(storage.getItem(key));
-    if (end>0 && Number.isFinite(new Date(end).getTime())) events.push({id:key.slice(prefix.length),end});
+    if (!(end>0 && Number.isFinite(new Date(end).getTime()))) continue;
+    const id=key.slice(prefix.length);
+    const event={id,end};
+    try {
+      const snapshot=JSON.parse(storage.getItem("astral-tags-v1:"+owner+":"+id));
+      if (snapshot?.end===end && Array.isArray(snapshot.tags) && snapshot.tags.every(t=>typeof t==="string"))
+        event.tags=snapshot.tags;
+    } catch { /* A missing tag snapshot need not hide the completion. */ }
+    events.push(event);
   }
   return events;
 }
@@ -135,7 +149,7 @@ export function tagStats(days,tasks,{start,end}) {
   }
   for (const [iso,day] of days) {
     if (iso < start || iso > end) continue;
-    for (const event of day.events) record(labels.get(event.mission ?? event.id) ?? [],event);
+    for (const event of day.events) record(event.tags ?? labels.get(event.mission ?? event.id) ?? [],event);
   }
   return [...result.values()].sort((a,b)=>b.seconds-a.seconds || b.done-a.done);
 }

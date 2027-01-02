@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { moveMission, sortMissions } from "./missionList";
 
 function read(key) {
@@ -6,19 +6,29 @@ function read(key) {
   catch { return null; }
 }
 
-export function useMissionOrder(owner, date, tasks) {
+export function useMissionOrder(owner, date, tasks, cloud) {
   const key = "astral-order:" + owner + ":";
-  const [sort, setSort] = useState(() => {
+  const [localSort, setSort] = useState(() => {
     const value = read(key + "sort");
     return ["manual", "priority", "time"].includes(value) ? value : "newest";
   });
   const [orders, setOrders] = useState({});
   const [warning, setWarning] = useState("");
   const [announcement, announce] = useState("");
-  const day = useMemo(() => {
+  const sort=cloud.values.sort ?? localSort;
+  const remote=cloud.values["order:"+date];
+  const {save:publish,status}=cloud;
+  useEffect(()=>{
+    if (status!=="Synced" || !publish) return;
+    if (!cloud.values.sort) publish("sort",localSort);
     const ids = orders[date] ?? read(key + date);
+    if (!remote && Array.isArray(ids) && ids.length && ids.every(id=>typeof id==="string"))
+      publish("order:"+date,ids);
+  },[status,publish,cloud.values.sort,localSort,remote,orders,date,key]);
+  const day = useMemo(() => {
+    const ids = remote ?? orders[date] ?? read(key + date);
     return sortMissions(tasks, sort, Array.isArray(ids) ? ids : []);
-  }, [tasks, sort, date, orders, key]);
+  }, [tasks, sort, date, orders, key, remote]);
 
   function save(name, value) {
     try { localStorage.setItem(key + name, JSON.stringify(value)); }
@@ -27,12 +37,14 @@ export function useMissionOrder(owner, date, tasks) {
   function choose(value) {
     setSort(value);
     save("sort", value);
+    cloud.save?.("sort",value);
   }
   function move(matches, id, target, after) {
     const result = moveMission(day, matches, id, target, after);
     if (!result) return;
     setOrders(previous => ({ ...previous, [date]: result.ids }));
     save(date, result.ids);
+    cloud.save?.("order:"+date,result.ids);
     choose("manual");
     announce(`Moved to position ${result.to + 1} of ${matches.length}.`);
     return result.to;
